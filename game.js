@@ -111,6 +111,7 @@
   const state = {
     mode: GameState.READY,
     level: 1,
+    unlockedLevel: 1,
     score: 0,
     puzzleIndex: 0,
     levelComplete: false,
@@ -191,6 +192,7 @@
   function resetGame() {
     state.mode = GameState.READY;
     state.level = 1;
+    state.unlockedLevel = 1;
     state.score = 0;
     state.puzzleIndex = 0;
     state.levelComplete = false;
@@ -203,13 +205,14 @@
 
   function advancePuzzle() {
     if (state.levelComplete) {
+      if (state.unlockedLevel < state.level + 1) return;
       state.level += 1;
       state.puzzleIndex = 0;
       state.levelComplete = false;
       buildPuzzleQueue();
       createPuzzle();
       updateHud();
-      setStatus(`Level ${state.level} started! Match the object to its shadow.`);
+      setStatus(`Level ${state.level} unlocked! Match the object to its shadow.`);
       return;
     }
 
@@ -223,7 +226,10 @@
       );
     } else {
       state.levelComplete = true;
-      setStatus(`Level ${state.level} Complete! Final Score: ${state.score}. Click Next to continue.`);
+      state.unlockedLevel = Math.max(state.unlockedLevel, state.level + 1);
+      setStatus(
+        `Level ${state.level} Complete! Final Score: ${state.score}. Level ${state.level + 1} unlocked!`
+      );
     }
   }
 
@@ -391,13 +397,13 @@
 
     ctx.fillStyle = "#e5e9f0";
     ctx.font = "600 18px 'Segoe UI', sans-serif";
-    ctx.fillText(`Total Score: ${state.score}`, canvas.width / 2, cardY + 114);
+    ctx.fillText(`Final Score: ${state.score}`, canvas.width / 2, cardY + 114);
 
     ctx.fillStyle = "#8a94a6";
     ctx.font = "400 14px 'Segoe UI', sans-serif";
-    ctx.fillText("All shadow puzzles solved.", canvas.width / 2, cardY + 148);
+    ctx.fillText(`Level ${state.level + 1} Unlocked!`, canvas.width / 2, cardY + 148);
 
-    renderNextButton(`Start Level ${state.level + 1}`);
+    renderNextButton(`Next: Level ${state.level + 1} →`);
   }
 
   function render() {
