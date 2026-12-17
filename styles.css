@@ -235,8 +235,7 @@ button:hover {
 }
 
 .stats-card {
-  min-width: 480px;
-  max-width: 560px;
+  width: min(92vw, 540px);
 }
 
 .stats-card h2 {
@@ -268,4 +267,55 @@ button:hover {
   font-weight: 700;
   background: transparent;
   border-color: transparent;
+}
+
+@media (max-width: 768px) {
+  body {
+    padding: 8px 0;
+    align-items: flex-start;
+  }
+
+  .hud {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .hud-brand {
+    text-align: center;
+  }
+
+  .hud-stats {
+    justify-content: space-around;
+    gap: 10px;
+    font-size: 0.85rem;
+  }
+
+  .hud-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .overlay-card {
+    padding: 20px;
+    max-width: 90vw;
+  }
+}
+
+@media (max-width: 480px) {
+  button {
+    padding: 6px 10px;
+    font-size: 0.8rem;
+  }
+
+  .stat-row {
+    font-size: 0.72rem;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .dash-metrics {
+    font-size: 0.78rem;
+  }
 }
