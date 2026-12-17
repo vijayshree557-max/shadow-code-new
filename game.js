@@ -15,6 +15,12 @@
   const overlay = document.getElementById("overlay");
 
   const btnSound = document.getElementById("btn-sound");
+  const btnSettings = document.getElementById("btn-settings");
+  const btnSettingsClose = document.getElementById("btn-settings-close");
+  const settingsModal = document.getElementById("settings-modal");
+  const settingSound = document.getElementById("setting-sound");
+  const settingAnimations = document.getElementById("setting-animations");
+  const settingHints = document.getElementById("setting-hints");
   const btnPause = document.getElementById("btn-pause");
   const btnStart = document.getElementById("btn-start");
   const btnRetry = document.getElementById("btn-retry");
@@ -126,6 +132,7 @@
   const HINTS_BY_LEVEL = { 1: 3, 2: 3, 3: 2, 4: 2, 5: 1 };
   const HINT_COST = 20;
   const STORAGE_KEY = "shadow_code_progress_v1";
+  const SETTINGS_KEY = "shadow_code_settings_v1";
 
   const LEVELS = [
     { id: 1, name: "Shadow Basics", icon: "rocket" },
@@ -172,6 +179,8 @@
     usedHintThisLevel: false,
     achievements: [],
     soundEnabled: true,
+    animationsEnabled: true,
+    showHints: true,
     puzzleIndex: 0,
     levelComplete: false,
     levelFailed: false,
@@ -293,6 +302,40 @@
       },
     };
   })();
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({
+          soundEnabled: state.soundEnabled,
+          animationsEnabled: state.animationsEnabled,
+          showHints: state.showHints,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (typeof data.soundEnabled === "boolean") state.soundEnabled = data.soundEnabled;
+      if (typeof data.animationsEnabled === "boolean") {
+        state.animationsEnabled = data.animationsEnabled;
+      }
+      if (typeof data.showHints === "boolean") state.showHints = data.showHints;
+    } catch {
+      // Ignore malformed settings
+    }
+    if (settingSound) settingSound.checked = state.soundEnabled;
+    if (settingAnimations) settingAnimations.checked = state.animationsEnabled;
+    if (settingHints) settingHints.checked = state.showHints;
+    if (btnSound) btnSound.textContent = state.soundEnabled ? "Sound: ON" : "Sound: OFF";
+  }
 
   function saveProgress() {
     try {
@@ -939,6 +982,7 @@
   }
 
   function renderHintButton() {
+    if (!state.showHints) return;
     const { x, y, width, height } = hintButtonRect;
     const disabled = state.hintsLeft <= 0;
     ctx.fillStyle = disabled ? "rgba(17, 21, 32, 0.5)" : "rgba(17, 21, 32, 0.92)";
@@ -2177,7 +2221,22 @@
   btnSound.addEventListener("click", () => {
     state.soundEnabled = !state.soundEnabled;
     btnSound.textContent = state.soundEnabled ? "Sound: ON" : "Sound: OFF";
+    if (settingSound) settingSound.checked = state.soundEnabled;
+    saveSettings();
     if (state.soundEnabled) SoundFX.click();
+  });
+  btnSettings.addEventListener("click", () => {
+    SoundFX.click();
+    settingsModal.classList.remove("hidden");
+  });
+  btnSettingsClose.addEventListener("click", () => {
+    SoundFX.click();
+    state.soundEnabled = settingSound.checked;
+    state.animationsEnabled = settingAnimations.checked;
+    state.showHints = settingHints.checked;
+    btnSound.textContent = state.soundEnabled ? "Sound: ON" : "Sound: OFF";
+    saveSettings();
+    settingsModal.classList.add("hidden");
   });
   btnPause.addEventListener("click", () => {
     SoundFX.click();
@@ -2208,6 +2267,7 @@
     }
   });
 
+  loadSettings();
   loadProgress();
   buildPuzzleQueue();
   createPuzzle();

@@ -17,6 +17,7 @@
       </div>
       <div class="hud-controls">
         <button id="btn-sound" type="button">Sound: ON</button>
+        <button id="btn-settings" type="button">Settings</button>
         <button id="btn-pause" type="button">Pause</button>
         <button id="btn-start" type="button">Start</button>
         <button id="btn-retry" type="button">Retry</button>
@@ -44,6 +45,25 @@
           <h1 id="overlay-title">SHADOW CODE</h1>
           <p id="overlay-subtitle">Move with WASD or Arrow Keys. Press Start to begin.</p>
           <button id="btn-overlay-start" type="button">Enter the Shadow</button>
+        </div>
+      </div>
+
+      <div id="settings-modal" class="overlay hidden" role="dialog" aria-label="Settings">
+        <div class="overlay-card settings-card">
+          <h2>SETTINGS</h2>
+          <label class="setting-row">
+            <span>Sound Effects</span>
+            <input id="setting-sound" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Visual Animations</span>
+            <input id="setting-animations" type="checkbox" checked />
+          </label>
+          <label class="setting-row">
+            <span>Show Hint Button</span>
+            <input id="setting-hints" type="checkbox" checked />
+          </label>
+          <button id="btn-settings-close" type="button">Save &amp; Close</button>
         </div>
       </div>
     </main>

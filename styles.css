@@ -204,3 +204,32 @@ button:hover {
   background: rgba(0, 229, 255, 0.1);
   box-shadow: 0 0 8px var(--accent-glow);
 }
+
+.settings-card {
+  min-width: 320px;
+}
+
+.settings-card h2 {
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #090b10;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.setting-row input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
