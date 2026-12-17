@@ -645,6 +645,7 @@
       } else {
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 3);
+        saveProgress();
         setStatus(`Level 2 Complete! Final Score: ${state.score}. Level 3 unlocked!`);
       }
       return;
@@ -661,6 +662,7 @@
       } else {
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 4);
+        saveProgress();
         setStatus(`Level 3 Complete! Final Score: ${state.score}. Level 4 unlocked!`);
       }
       return;
@@ -677,6 +679,7 @@
       } else {
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 5);
+        saveProgress();
         setStatus(`Level 4 Complete! Final Score: ${state.score}. Level 5 unlocked!`);
       }
       return;
@@ -709,6 +712,7 @@
       state.levelComplete = true;
       if (state.level < LEVELS.length) {
         state.unlockedLevel = Math.max(state.unlockedLevel, state.level + 1);
+        saveProgress();
         setStatus(
           `Level ${state.level} Complete! Final Score: ${state.score}. Level ${state.level + 1} unlocked!`
         );
