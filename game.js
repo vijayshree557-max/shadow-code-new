@@ -104,6 +104,9 @@
   const LEVEL2_ROUNDS = 3;
   const LEVEL2_MAX_ATTEMPTS = 3;
   const LEVEL2_TIME_LIMIT = 30;
+  const LEVEL3_ROUNDS = 3;
+  const LEVEL3_MAX_ATTEMPTS = 2;
+  const LEVEL3_TIME_LIMIT = 25;
 
   const LEVELS = [
     { id: 1, name: "Shadow Basics", icon: "rocket" },
@@ -149,6 +152,17 @@
       attemptsLeft: LEVEL2_MAX_ATTEMPTS,
       timeLeft: LEVEL2_TIME_LIMIT,
       targetCombo: null, // { shapeA, rotA, shapeB, rotB, offsetX, offsetY }
+      options: [],
+      feedback: null,
+      solved: false,
+    },
+    level3: {
+      round: 0,
+      attemptsLeft: LEVEL3_MAX_ATTEMPTS,
+      timeLeft: LEVEL3_TIME_LIMIT,
+      animTime: 0,
+      sequence: [], // [{ shape, rot, isMissing }]
+      missingIndex: 3,
       options: [],
       feedback: null,
       solved: false,
@@ -272,6 +286,58 @@
     });
   }
 
+  /** Level 3: Shadow Sequence Decoder with rotating shadows & missing slot. */
+  function createLevel3Puzzle() {
+    const cycle = shuffle(SHAPE_NAMES).slice(0, 3);
+    const rotStep = (Math.PI / 4) * (Math.random() < 0.5 ? 1 : -1); // +/- 45 deg per step
+    const baseRot = (Math.floor(Math.random() * 4) * Math.PI) / 4;
+    const missingIndex = 2 + Math.floor(Math.random() * 2); // slot 2 or 3
+
+    const sequence = [];
+    for (let i = 0; i < 5; i += 1) {
+      sequence.push({
+        shape: cycle[i % cycle.length],
+        rot: baseRot + i * rotStep,
+        isMissing: i === missingIndex,
+      });
+    }
+
+    const answer = sequence[missingIndex];
+    const wrongShapes = SHAPE_NAMES.filter((s) => s !== answer.shape);
+    const distractors = [
+      { shape: answer.shape, rot: answer.rot + Math.PI / 2, isCorrect: false },
+      { shape: wrongShapes[0], rot: answer.rot, isCorrect: false },
+      { shape: wrongShapes[1], rot: answer.rot - rotStep, isCorrect: false },
+    ];
+
+    const allOptions = shuffle([
+      { shape: answer.shape, rot: answer.rot, isCorrect: true },
+      ...distractors,
+    ]);
+
+    const cardW = 170;
+    const cardH = 140;
+    const gap = 26;
+    const totalW = allOptions.length * cardW + (allOptions.length - 1) * gap;
+    const startX = (canvas.width - totalW) / 2;
+    const y = 320;
+
+    state.level3.missingIndex = missingIndex;
+    state.level3.sequence = sequence;
+    state.level3.attemptsLeft = LEVEL3_MAX_ATTEMPTS;
+    state.level3.timeLeft = LEVEL3_TIME_LIMIT;
+    state.level3.feedback = null;
+    state.level3.solved = false;
+    state.level3.options = allOptions.map((opt, idx) => ({
+      ...opt,
+      x: startX + idx * (cardW + gap),
+      y,
+      width: cardW,
+      height: cardH,
+      status: "idle",
+    }));
+  }
+
   function getLevelCardRects() {
     const cardW = 156;
     const cardH = 220;
@@ -323,6 +389,13 @@
       updateHud();
       setStatus(
         `Level 2 (Round 1/${LEVEL2_ROUNDS}): Match the overlapping rotated shadow before time runs out!`
+      );
+    } else if (levelId === 3) {
+      state.level3.round = 0;
+      createLevel3Puzzle();
+      updateHud();
+      setStatus(
+        `Level 3 (Round 1/${LEVEL3_ROUNDS}): Decode the rotating shadow sequence and fill the missing slot!`
       );
     } else {
       buildPuzzleQueue();
@@ -383,6 +456,22 @@
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 3);
         setStatus(`Level 2 Complete! Final Score: ${state.score}. Level 3 unlocked!`);
+      }
+      return;
+    }
+
+    if (state.level === 3) {
+      if (!state.level3.solved) return;
+      if (state.level3.round + 1 < LEVEL3_ROUNDS) {
+        state.level3.round += 1;
+        createLevel3Puzzle();
+        setStatus(
+          `Level 3 (Round ${state.level3.round + 1}/${LEVEL3_ROUNDS}): Decode the missing shadow!`
+        );
+      } else {
+        state.levelComplete = true;
+        state.unlockedLevel = Math.max(state.unlockedLevel, 4);
+        setStatus(`Level 3 Complete! Final Score: ${state.score}. Level 4 unlocked!`);
       }
       return;
     }
@@ -448,11 +537,56 @@
     }
   }
 
+  function checkLevel3Answer(index) {
+    if (state.level3.solved || state.levelFailed || state.levelComplete) return;
+    const option = state.level3.options[index];
+    if (!option) return;
+
+    if (option.isCorrect) {
+      option.status = "correct";
+      state.level3.solved = true;
+      const timeBonus = Math.ceil(state.level3.timeLeft) * 8;
+      const gained = 200 + timeBonus;
+      state.score += gained;
+      state.level3.feedback = {
+        type: "correct",
+        text: `SEQUENCE DECODED! +${gained} pts`,
+      };
+      updateHud();
+      setStatus(`Sequence decoded! +${gained} pts. Click Next to continue.`);
+    } else {
+      option.status = "wrong";
+      state.level3.attemptsLeft -= 1;
+      state.score = Math.max(0, state.score - 40);
+      updateHud();
+
+      if (state.level3.attemptsLeft <= 0) {
+        state.levelFailed = true;
+        state.level3.feedback = {
+          type: "wrong",
+          text: "DECODER LOCKED! OUT OF ATTEMPTS",
+        };
+        setStatus("Out of attempts! Click Retry Level 3 to try again.");
+      } else {
+        state.level3.feedback = {
+          type: "wrong",
+          text: `WRONG! ${state.level3.attemptsLeft} attempt left`,
+        };
+        setStatus(`Wrong sequence piece! ${state.level3.attemptsLeft} attempt remaining.`);
+      }
+    }
+  }
+
   function checkAnswer(index) {
     if (state.mode !== GameState.RUNNING || state.levelComplete || state.levelFailed) return;
 
     if (state.level === 2) {
       checkLevel2Answer(index);
+      return;
+    }
+
+    if (state.level === 3) {
+      checkLevel3Answer(index);
       return;
     }
 
@@ -485,24 +619,31 @@
   }
 
   function update(dt) {
-    if (
-      state.mode !== GameState.RUNNING ||
-      state.level !== 2 ||
-      state.level2.solved ||
-      state.levelComplete ||
-      state.levelFailed
-    ) {
+    if (state.mode !== GameState.RUNNING || state.levelComplete || state.levelFailed) {
       return;
     }
 
-    state.level2.timeLeft = Math.max(0, state.level2.timeLeft - dt);
-    if (state.level2.timeLeft <= 0) {
-      state.levelFailed = true;
-      state.level2.feedback = {
-        type: "wrong",
-        text: "TIME'S UP!",
-      };
-      setStatus("Time ran out! Click Retry Level 2 to try again.");
+    if (state.level === 2 && !state.level2.solved) {
+      state.level2.timeLeft = Math.max(0, state.level2.timeLeft - dt);
+      if (state.level2.timeLeft <= 0) {
+        state.levelFailed = true;
+        state.level2.feedback = {
+          type: "wrong",
+          text: "TIME'S UP!",
+        };
+        setStatus("Time ran out! Click Retry Level 2 to try again.");
+      }
+    } else if (state.level === 3 && !state.level3.solved) {
+      state.level3.animTime += dt;
+      state.level3.timeLeft = Math.max(0, state.level3.timeLeft - dt);
+      if (state.level3.timeLeft <= 0) {
+        state.levelFailed = true;
+        state.level3.feedback = {
+          type: "wrong",
+          text: "DECODER TIMEOUT!",
+        };
+        setStatus("Time ran out! Click Retry Level 3 to try again.");
+      }
     }
   }
 
@@ -809,6 +950,133 @@
     }
   }
 
+  function renderLevel3() {
+    // Top bar: Round, Attempts, Timer
+    ctx.fillStyle = "rgba(17, 21, 32, 0.9)";
+    ctx.strokeStyle = "#232b3e";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(40, 24, canvas.width - 80, 44, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "700 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#00e5ff";
+    ctx.fillText(`DECODER ${state.level3.round + 1} / ${LEVEL3_ROUNDS}`, 64, 51);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = state.level3.attemptsLeft <= 1 ? "#ff3b5c" : "#e5e9f0";
+    ctx.fillText(
+      `ATTEMPTS: ${state.level3.attemptsLeft} / ${LEVEL3_MAX_ATTEMPTS}`,
+      canvas.width / 2,
+      51
+    );
+
+    const timeSec = Math.ceil(state.level3.timeLeft);
+    ctx.textAlign = "right";
+    ctx.fillStyle = timeSec <= 7 ? "#ff3b5c" : "#00e5ff";
+    ctx.fillText(`TIME: ${timeSec}s`, canvas.width - 64, 51);
+
+    // Sequence strip (5 slots)
+    const slotW = 140;
+    const slotH = 140;
+    const slotGap = 24;
+    const totalSeqW = 5 * slotW + 4 * slotGap;
+    const seqStartX = (canvas.width - totalSeqW) / 2;
+    const seqY = 104;
+
+    ctx.fillStyle = "#8a94a6";
+    ctx.font = "600 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("DECODE THE ROTATING SHADOW SEQUENCE", canvas.width / 2, 90);
+
+    state.level3.sequence.forEach((item, idx) => {
+      const sx = seqStartX + idx * (slotW + slotGap);
+      ctx.fillStyle = item.isMissing ? "rgba(0, 229, 255, 0.08)" : "rgba(17, 21, 32, 0.92)";
+      ctx.strokeStyle = item.isMissing ? "#00e5ff" : "#232b3e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(sx, seqY, slotW, slotH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      if (item.isMissing && !state.level3.solved) {
+        ctx.fillStyle = "#00e5ff";
+        ctx.font = "700 36px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("?", sx + slotW / 2, seqY + slotH / 2 + 12);
+      } else {
+        const wobble = Math.sin(state.level3.animTime * 2.5 + idx) * 0.06;
+        ctx.save();
+        ctx.translate(sx + slotW / 2, seqY + slotH / 2);
+        ctx.rotate(item.rot + wobble);
+        SHAPES[item.shape](ctx, 38, item.isMissing ? "#00e5ff" : "#04060a");
+        ctx.strokeStyle = "rgba(0, 229, 255, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+
+    // Feedback
+    if (state.level3.feedback) {
+      const isCorrect = state.level3.feedback.type === "correct";
+      ctx.fillStyle = isCorrect ? "#00e5ff" : "#ff3b5c";
+      ctx.font = "700 18px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(state.level3.feedback.text, canvas.width / 2, 278);
+    } else {
+      ctx.fillStyle = "#8a94a6";
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SELECT THE MISSING SHADOW PIECE", canvas.width / 2, 298);
+    }
+
+    // 4 Options
+    state.level3.options.forEach((opt, idx) => {
+      let borderColor = "#232b3e";
+      let bgColor = "rgba(17, 21, 32, 0.92)";
+
+      if (opt.status === "correct") {
+        borderColor = "#00e5ff";
+        bgColor = "rgba(0, 229, 255, 0.14)";
+      } else if (opt.status === "wrong") {
+        borderColor = "#ff3b5c";
+        bgColor = "rgba(255, 59, 92, 0.14)";
+      }
+
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(opt.x, opt.y, opt.width, opt.height, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#8a94a6";
+      ctx.font = "600 12px 'Segoe UI', sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`${idx + 1}`, opt.x + 12, opt.y + 22);
+
+      ctx.save();
+      ctx.translate(opt.x + opt.width / 2, opt.y + opt.height / 2 + 4);
+      ctx.rotate(opt.rot);
+      SHAPES[opt.shape](ctx, 38, "#04060a");
+      ctx.strokeStyle = "rgba(229, 233, 240, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    if (state.level3.solved) {
+      const label = state.level3.round + 1 < LEVEL3_ROUNDS ? "Next Sequence →" : "Finish Level →";
+      renderNextButton(label);
+    } else if (state.levelFailed) {
+      renderNextButton("Retry Level 3");
+    }
+  }
+
   function renderFeedback() {
     const { feedback } = state.puzzle;
     if (!feedback) return;
@@ -891,6 +1159,11 @@
       return;
     }
 
+    if (state.level === 3) {
+      renderLevel3();
+      return;
+    }
+
     renderTargetObject();
     renderOptions();
     renderFeedback();
@@ -940,6 +1213,7 @@
     const canAdvance =
       state.puzzle.solved ||
       state.level2.solved ||
+      state.level3.solved ||
       state.levelComplete ||
       state.levelFailed;
 
@@ -948,7 +1222,9 @@
       return;
     }
 
-    const activeOptions = state.level === 2 ? state.level2.options : state.puzzle.options;
+    let activeOptions = state.puzzle.options;
+    if (state.level === 2) activeOptions = state.level2.options;
+    else if (state.level === 3) activeOptions = state.level3.options;
     const index = activeOptions.findIndex((opt) => isInsideRect(x, y, opt));
     if (index !== -1) {
       checkAnswer(index);
