@@ -8,6 +8,7 @@
   const statusMessage = document.getElementById("status-message");
   const overlay = document.getElementById("overlay");
 
+  const btnSound = document.getElementById("btn-sound");
   const btnStart = document.getElementById("btn-start");
   const btnReset = document.getElementById("btn-reset");
   const btnOverlayStart = document.getElementById("btn-overlay-start");
@@ -152,6 +153,7 @@
     unlockedLevel: 1,
     score: 0,
     hintsLeft: MAX_HINTS,
+    soundEnabled: true,
     puzzleIndex: 0,
     levelComplete: false,
     levelFailed: false,
@@ -208,6 +210,65 @@
       solved: false,
     },
   };
+
+  const SoundFX = (() => {
+    let audioCtx = null;
+
+    function getCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration, type = "sine", delay = 0, gainVal = 0.12) {
+      if (!state.soundEnabled) return;
+      const ctxAudio = getCtx();
+      if (!ctxAudio) return;
+
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+      const startTime = ctxAudio.currentTime + delay;
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, startTime);
+      gain.gain.setValueAtTime(gainVal, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+      osc.start(startTime);
+      osc.stop(startTime + duration);
+    }
+
+    return {
+      click() {
+        playTone(620, 0.05, "sine", 0, 0.08);
+      },
+      correct() {
+        playTone(523.25, 0.12, "triangle", 0, 0.14);
+        playTone(783.99, 0.18, "triangle", 0.09, 0.14);
+      },
+      wrong() {
+        playTone(220, 0.14, "sawtooth", 0, 0.09);
+        playTone(155, 0.18, "sawtooth", 0.1, 0.09);
+      },
+      levelComplete() {
+        playTone(523.25, 0.12, "triangle", 0, 0.14);
+        playTone(659.25, 0.12, "triangle", 0.1, 0.14);
+        playTone(783.99, 0.24, "triangle", 0.2, 0.16);
+      },
+      gameOver() {
+        playTone(329.63, 0.15, "sawtooth", 0, 0.1);
+        playTone(261.63, 0.15, "sawtooth", 0.14, 0.1);
+        playTone(196.0, 0.28, "sawtooth", 0.28, 0.1);
+      },
+    };
+  })();
 
   function saveProgress() {
     try {
@@ -664,6 +725,7 @@
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 3);
         saveProgress();
+        SoundFX.levelComplete();
         setStatus(`Level 2 Complete! Final Score: ${state.score}. Level 3 unlocked!`);
       }
       return;
@@ -681,6 +743,7 @@
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 4);
         saveProgress();
+        SoundFX.levelComplete();
         setStatus(`Level 3 Complete! Final Score: ${state.score}. Level 4 unlocked!`);
       }
       return;
@@ -698,6 +761,7 @@
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 5);
         saveProgress();
+        SoundFX.levelComplete();
         setStatus(`Level 4 Complete! Final Score: ${state.score}. Level 5 unlocked!`);
       }
       return;
@@ -713,6 +777,7 @@
         );
       } else {
         state.levelComplete = true;
+        SoundFX.levelComplete();
         setStatus(`VICTORY! You mastered all 5 levels of Shadow Code! Final Score: ${state.score}`);
       }
       return;
@@ -731,10 +796,12 @@
       if (state.level < LEVELS.length) {
         state.unlockedLevel = Math.max(state.unlockedLevel, state.level + 1);
         saveProgress();
+        SoundFX.levelComplete();
         setStatus(
           `Level ${state.level} Complete! Final Score: ${state.score}. Level ${state.level + 1} unlocked!`
         );
       } else {
+        SoundFX.levelComplete();
         setStatus(`All Levels Complete! Final Score: ${state.score}.`);
       }
     }
@@ -1958,9 +2025,23 @@
     }
   });
 
-  btnStart.addEventListener("click", openLevelSelect);
-  btnOverlayStart.addEventListener("click", openLevelSelect);
-  btnReset.addEventListener("click", resetGame);
+  btnSound.addEventListener("click", () => {
+    state.soundEnabled = !state.soundEnabled;
+    btnSound.textContent = state.soundEnabled ? "Sound: ON" : "Sound: OFF";
+    if (state.soundEnabled) SoundFX.click();
+  });
+  btnStart.addEventListener("click", () => {
+    SoundFX.click();
+    openLevelSelect();
+  });
+  btnOverlayStart.addEventListener("click", () => {
+    SoundFX.click();
+    openLevelSelect();
+  });
+  btnReset.addEventListener("click", () => {
+    SoundFX.click();
+    resetGame();
+  });
 
   loadProgress();
   buildPuzzleQueue();
