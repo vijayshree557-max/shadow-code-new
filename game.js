@@ -1027,7 +1027,11 @@
 
     ctx.fillStyle = "#8a94a6";
     ctx.font = "400 14px 'Segoe UI', sans-serif";
-    ctx.fillText("Complete each level to unlock the next challenge.", canvas.width / 2, 122);
+    ctx.fillText(
+      `Progress: ${state.unlockedLevel} / ${LEVELS.length} Levels Unlocked  •  Total Score: ${state.score}`,
+      canvas.width / 2,
+      122
+    );
 
     const cards = getLevelCardRects();
     cards.forEach((card) => {
