@@ -107,6 +107,8 @@
   const LEVEL3_ROUNDS = 3;
   const LEVEL3_MAX_ATTEMPTS = 2;
   const LEVEL3_TIME_LIMIT = 25;
+  const LEVEL4_ROUNDS = 3;
+  const LEVEL4_MAX_ATTEMPTS = 2;
 
   const LEVELS = [
     { id: 1, name: "Shadow Basics", icon: "rocket" },
@@ -164,6 +166,17 @@
       sequence: [], // [{ shape, rot, isMissing }]
       missingIndex: 3,
       options: [],
+      feedback: null,
+      solved: false,
+    },
+    level4: {
+      round: 0,
+      phase: "MEMORIZE", // "MEMORIZE" | "RECALL"
+      memorizeTimer: 3.0,
+      attemptsLeft: LEVEL4_MAX_ATTEMPTS,
+      tiles: [], // [{ shape, rot, x, y, width, height, revealed, status }]
+      targetShape: "rocket",
+      targetRot: 0,
       feedback: null,
       solved: false,
     },
@@ -338,6 +351,51 @@
     }));
   }
 
+  /** Level 4: Shadow Memory Challenge with brief reveal & hidden tile recall. */
+  function createLevel4Puzzle() {
+    const round = state.level4.round;
+    const cols = round === 0 ? 3 : 4;
+    const rows = 2;
+    const totalTiles = cols * rows;
+    const memorizeTimes = [3.0, 2.3, 1.7];
+
+    const pool = shuffle([...SHAPE_NAMES, ...SHAPE_NAMES]).slice(0, totalTiles);
+    const tileW = 140;
+    const tileH = 126;
+    const gapX = 22;
+    const gapY = 20;
+    const totalW = cols * tileW + (cols - 1) * gapX;
+    const startX = (canvas.width - totalW) / 2;
+    const startY = 178;
+
+    const tiles = pool.map((shape, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const rot = round >= 2 ? ((idx % 4) * Math.PI) / 2 : 0;
+      return {
+        shape,
+        rot,
+        x: startX + col * (tileW + gapX),
+        y: startY + row * (tileH + gapY),
+        width: tileW,
+        height: tileH,
+        revealed: false,
+        status: "idle",
+      };
+    });
+
+    const targetTile = tiles[Math.floor(Math.random() * tiles.length)];
+
+    state.level4.phase = "MEMORIZE";
+    state.level4.memorizeTimer = memorizeTimes[round] || 1.7;
+    state.level4.attemptsLeft = LEVEL4_MAX_ATTEMPTS;
+    state.level4.tiles = tiles;
+    state.level4.targetShape = targetTile.shape;
+    state.level4.targetRot = targetTile.rot;
+    state.level4.feedback = null;
+    state.level4.solved = false;
+  }
+
   function getLevelCardRects() {
     const cardW = 156;
     const cardH = 220;
@@ -396,6 +454,13 @@
       updateHud();
       setStatus(
         `Level 3 (Round 1/${LEVEL3_ROUNDS}): Decode the rotating shadow sequence and fill the missing slot!`
+      );
+    } else if (levelId === 4) {
+      state.level4.round = 0;
+      createLevel4Puzzle();
+      updateHud();
+      setStatus(
+        `Level 4 (Round 1/${LEVEL4_ROUNDS}): Memorize the shadow positions before they hide!`
       );
     } else {
       buildPuzzleQueue();
@@ -472,6 +537,22 @@
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 4);
         setStatus(`Level 3 Complete! Final Score: ${state.score}. Level 4 unlocked!`);
+      }
+      return;
+    }
+
+    if (state.level === 4) {
+      if (!state.level4.solved) return;
+      if (state.level4.round + 1 < LEVEL4_ROUNDS) {
+        state.level4.round += 1;
+        createLevel4Puzzle();
+        setStatus(
+          `Level 4 (Round ${state.level4.round + 1}/${LEVEL4_ROUNDS}): Memorize the new shadow grid!`
+        );
+      } else {
+        state.levelComplete = true;
+        state.unlockedLevel = Math.max(state.unlockedLevel, 5);
+        setStatus(`Level 4 Complete! Final Score: ${state.score}. Level 5 unlocked!`);
       }
       return;
     }
@@ -577,6 +658,54 @@
     }
   }
 
+  function checkLevel4Answer(index) {
+    if (
+      state.level4.phase !== "RECALL" ||
+      state.level4.solved ||
+      state.levelFailed ||
+      state.levelComplete
+    ) {
+      return;
+    }
+    const tile = state.level4.tiles[index];
+    if (!tile || tile.revealed) return;
+
+    tile.revealed = true;
+
+    if (tile.shape === state.level4.targetShape && tile.rot === state.level4.targetRot) {
+      tile.status = "correct";
+      state.level4.solved = true;
+      const gained = 250 + state.level4.round * 50;
+      state.score += gained;
+      state.level4.feedback = {
+        type: "correct",
+        text: `MEMORY MATCH! +${gained} pts`,
+      };
+      updateHud();
+      setStatus(`Found the hidden shadow! +${gained} pts. Click Next to continue.`);
+    } else {
+      tile.status = "wrong";
+      state.level4.attemptsLeft -= 1;
+      state.score = Math.max(0, state.score - 50);
+      updateHud();
+
+      if (state.level4.attemptsLeft <= 0) {
+        state.levelFailed = true;
+        state.level4.feedback = {
+          type: "wrong",
+          text: "MEMORY FAILED! OUT OF ATTEMPTS",
+        };
+        setStatus("Out of attempts! Click Retry Level 4 to try again.");
+      } else {
+        state.level4.feedback = {
+          type: "wrong",
+          text: `WRONG TILE! ${state.level4.attemptsLeft} attempt left`,
+        };
+        setStatus(`Wrong tile! ${state.level4.attemptsLeft} attempt remaining.`);
+      }
+    }
+  }
+
   function checkAnswer(index) {
     if (state.mode !== GameState.RUNNING || state.levelComplete || state.levelFailed) return;
 
@@ -587,6 +716,11 @@
 
     if (state.level === 3) {
       checkLevel3Answer(index);
+      return;
+    }
+
+    if (state.level === 4) {
+      checkLevel4Answer(index);
       return;
     }
 
@@ -643,6 +777,12 @@
           text: "DECODER TIMEOUT!",
         };
         setStatus("Time ran out! Click Retry Level 3 to try again.");
+      }
+    } else if (state.level === 4 && state.level4.phase === "MEMORIZE") {
+      state.level4.memorizeTimer = Math.max(0, state.level4.memorizeTimer - dt);
+      if (state.level4.memorizeTimer <= 0) {
+        state.level4.phase = "RECALL";
+        setStatus("Shadows hidden! Click the tile where the target shadow was located.");
       }
     }
   }
@@ -1077,6 +1217,112 @@
     }
   }
 
+  function renderLevel4() {
+    // Top bar: Round, Attempts, Phase/Timer
+    ctx.fillStyle = "rgba(17, 21, 32, 0.9)";
+    ctx.strokeStyle = "#232b3e";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(40, 24, canvas.width - 80, 44, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "700 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#00e5ff";
+    ctx.fillText(`MEMORY ${state.level4.round + 1} / ${LEVEL4_ROUNDS}`, 64, 51);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = state.level4.attemptsLeft <= 1 ? "#ff3b5c" : "#e5e9f0";
+    ctx.fillText(
+      `ATTEMPTS: ${state.level4.attemptsLeft} / ${LEVEL4_MAX_ATTEMPTS}`,
+      canvas.width / 2,
+      51
+    );
+
+    ctx.textAlign = "right";
+    if (state.level4.phase === "MEMORIZE") {
+      ctx.fillStyle = "#00e5ff";
+      ctx.fillText(`MEMORIZE: ${state.level4.memorizeTimer.toFixed(1)}s`, canvas.width - 64, 51);
+    } else {
+      ctx.fillStyle = "#e5e9f0";
+      ctx.fillText("PHASE: RECALL", canvas.width - 64, 51);
+    }
+
+    // Target Prompt Area
+    if (state.level4.phase === "MEMORIZE") {
+      ctx.fillStyle = "#00e5ff";
+      ctx.font = "700 18px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("MEMORIZE THE SHADOW POSITIONS!", canvas.width / 2, 122);
+    } else {
+      ctx.fillStyle = "#8a94a6";
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("FIND THIS HIDDEN SHADOW:", canvas.width / 2 - 60, 124);
+
+      ctx.save();
+      ctx.translate(canvas.width / 2 + 70, 118);
+      ctx.rotate(state.level4.targetRot);
+      SHAPES[state.level4.targetShape](ctx, 26, "#00e5ff");
+      ctx.restore();
+    }
+
+    // Memory Grid Tiles
+    state.level4.tiles.forEach((tile) => {
+      let borderColor = "#232b3e";
+      let bgColor = "rgba(17, 21, 32, 0.92)";
+
+      if (tile.status === "correct") {
+        borderColor = "#00e5ff";
+        bgColor = "rgba(0, 229, 255, 0.14)";
+      } else if (tile.status === "wrong") {
+        borderColor = "#ff3b5c";
+        bgColor = "rgba(255, 59, 92, 0.14)";
+      }
+
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(tile.x, tile.y, tile.width, tile.height, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      const showShape = state.level4.phase === "MEMORIZE" || tile.revealed;
+      if (showShape) {
+        ctx.save();
+        ctx.translate(tile.x + tile.width / 2, tile.y + tile.height / 2);
+        ctx.rotate(tile.rot);
+        SHAPES[tile.shape](ctx, 34, tile.status === "correct" ? "#00e5ff" : "#04060a");
+        ctx.strokeStyle = "rgba(0, 229, 255, 0.32)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = "#232b3e";
+        ctx.font = "700 28px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("?", tile.x + tile.width / 2, tile.y + tile.height / 2 + 10);
+      }
+    });
+
+    if (state.level4.feedback) {
+      const isCorrect = state.level4.feedback.type === "correct";
+      ctx.fillStyle = isCorrect ? "#00e5ff" : "#ff3b5c";
+      ctx.font = "700 18px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(state.level4.feedback.text, canvas.width / 2, 468);
+    }
+
+    if (state.level4.solved) {
+      const label = state.level4.round + 1 < LEVEL4_ROUNDS ? "Next Grid →" : "Finish Level →";
+      renderNextButton(label);
+    } else if (state.levelFailed) {
+      renderNextButton("Retry Level 4");
+    }
+  }
+
   function renderFeedback() {
     const { feedback } = state.puzzle;
     if (!feedback) return;
@@ -1164,6 +1410,11 @@
       return;
     }
 
+    if (state.level === 4) {
+      renderLevel4();
+      return;
+    }
+
     renderTargetObject();
     renderOptions();
     renderFeedback();
@@ -1214,6 +1465,7 @@
       state.puzzle.solved ||
       state.level2.solved ||
       state.level3.solved ||
+      state.level4.solved ||
       state.levelComplete ||
       state.levelFailed;
 
@@ -1225,6 +1477,7 @@
     let activeOptions = state.puzzle.options;
     if (state.level === 2) activeOptions = state.level2.options;
     else if (state.level === 3) activeOptions = state.level3.options;
+    else if (state.level === 4) activeOptions = state.level4.tiles;
     const index = activeOptions.findIndex((opt) => isInsideRect(x, y, opt));
     if (index !== -1) {
       checkAnswer(index);
