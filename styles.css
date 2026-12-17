@@ -180,3 +180,27 @@ button:hover {
   box-shadow: 0 0 10px var(--accent-glow);
   transition: width 0.25s ease;
 }
+
+.achievements-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.ach-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  background: #090b10;
+}
+
+.ach-badge.unlocked {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(0, 229, 255, 0.1);
+  box-shadow: 0 0 8px var(--accent-glow);
+}

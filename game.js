@@ -10,6 +10,7 @@
   const dashCurrent = document.getElementById("dash-current");
   const dashScore = document.getElementById("dash-score");
   const dashBarFill = document.getElementById("dash-bar-fill");
+  const achievementsBar = document.getElementById("achievements-bar");
   const statusMessage = document.getElementById("status-message");
   const overlay = document.getElementById("overlay");
 
@@ -155,12 +156,21 @@
     height: 38,
   };
 
+  const ACHIEVEMENTS = [
+    { id: "first_shadow", label: "★ First Shadow", bonus: 50 },
+    { id: "no_hints", label: "◆ Pure Mind (No Hints)", bonus: 100 },
+    { id: "high_scorer", label: "⚡ Shadow Master (1000+)", bonus: 100 },
+    { id: "eclipse_victor", label: "♛ Eclipse Victor", bonus: 250 },
+  ];
+
   const state = {
     mode: GameState.READY,
     level: 1,
     unlockedLevel: 1,
     score: 0,
     hintsLeft: MAX_HINTS,
+    usedHintThisLevel: false,
+    achievements: [],
     soundEnabled: true,
     puzzleIndex: 0,
     levelComplete: false,
@@ -291,6 +301,7 @@
         JSON.stringify({
           unlockedLevel: state.unlockedLevel,
           score: state.score,
+          achievements: state.achievements,
         })
       );
     } catch {
@@ -309,9 +320,30 @@
       if (typeof data.score === "number" && data.score >= 0) {
         state.score = data.score;
       }
+      if (Array.isArray(data.achievements)) {
+        state.achievements = data.achievements;
+      }
     } catch {
       // Ignore malformed storage data
     }
+  }
+
+  function unlockAchievement(id) {
+    if (state.achievements.includes(id)) return;
+    const ach = ACHIEVEMENTS.find((a) => a.id === id);
+    if (!ach) return;
+    state.achievements.push(id);
+    state.score += ach.bonus;
+    saveProgress();
+    setStatus(`Achievement Unlocked: ${ach.label} (+${ach.bonus} pts)!`);
+  }
+
+  function renderAchievements() {
+    if (!achievementsBar) return;
+    achievementsBar.innerHTML = ACHIEVEMENTS.map((ach) => {
+      const unlocked = state.achievements.includes(ach.id);
+      return `<span class="ach-badge ${unlocked ? "unlocked" : ""}">${ach.label}</span>`;
+    }).join("");
   }
 
   function shuffle(array) {
@@ -636,6 +668,8 @@
     if (dashCurrent) dashCurrent.textContent = `Level ${state.level}`;
     if (dashScore) dashScore.textContent = String(state.score);
     if (dashBarFill) dashBarFill.style.width = `${pct}%`;
+    if (state.score >= 1000) unlockAchievement("high_scorer");
+    renderAchievements();
 
     saveProgress();
   }
@@ -658,6 +692,7 @@
     }
     state.level = levelId;
     state.hintsLeft = HINTS_BY_LEVEL[levelId] ?? MAX_HINTS;
+    state.usedHintThisLevel = false;
     state.puzzleIndex = 0;
     state.levelComplete = false;
     state.levelFailed = false;
@@ -730,6 +765,8 @@
     state.unlockedLevel = 1;
     state.score = 0;
     state.hintsLeft = MAX_HINTS;
+    state.usedHintThisLevel = false;
+    state.achievements = [];
     state.puzzleIndex = 0;
     state.levelComplete = false;
     state.levelFailed = false;
@@ -895,6 +932,7 @@
     }
 
     state.hintsLeft -= 1;
+    state.usedHintThisLevel = true;
     state.score = Math.max(0, state.score - HINT_COST);
     updateHud();
     setStatus(`Hint used (-${HINT_COST} pts). ${state.hintsLeft} hints remaining.`);
