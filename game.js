@@ -5,6 +5,11 @@
   const hudLevel = document.getElementById("hud-level");
   const hudScore = document.getElementById("hud-score");
   const hudState = document.getElementById("hud-state");
+  const dashCompleted = document.getElementById("dash-completed");
+  const dashUnlocked = document.getElementById("dash-unlocked");
+  const dashCurrent = document.getElementById("dash-current");
+  const dashScore = document.getElementById("dash-score");
+  const dashBarFill = document.getElementById("dash-bar-fill");
   const statusMessage = document.getElementById("status-message");
   const overlay = document.getElementById("overlay");
 
@@ -106,16 +111,17 @@
   const LEVEL1_TIME_LIMIT = 35;
   const LEVEL2_ROUNDS = 3;
   const LEVEL2_MAX_ATTEMPTS = 3;
-  const LEVEL2_TIME_LIMIT = 30;
+  const LEVEL2_TIME_LIMIT = 28;
   const LEVEL3_ROUNDS = 3;
   const LEVEL3_MAX_ATTEMPTS = 2;
-  const LEVEL3_TIME_LIMIT = 25;
+  const LEVEL3_TIME_LIMIT = 22;
   const LEVEL4_ROUNDS = 3;
   const LEVEL4_MAX_ATTEMPTS = 2;
-  const LEVEL4_RECALL_TIME = 20;
+  const LEVEL4_RECALL_TIME = 18;
   const LEVEL5_ROUNDS = 3;
   const LEVEL5_MAX_ATTEMPTS = 2;
   const MAX_HINTS = 3;
+  const HINTS_BY_LEVEL = { 1: 3, 2: 3, 3: 2, 4: 2, 5: 1 };
   const HINT_COST = 20;
   const STORAGE_KEY = "shadow_code_progress_v1";
 
@@ -484,7 +490,7 @@
     const cols = round === 0 ? 3 : 4;
     const rows = 2;
     const totalTiles = cols * rows;
-    const memorizeTimes = [3.0, 2.3, 1.7];
+    const memorizeTimes = [2.6, 2.0, 1.4];
 
     const pool = shuffle([...SHAPE_NAMES, ...SHAPE_NAMES]).slice(0, totalTiles);
     const tileW = 140;
@@ -527,7 +533,7 @@
   /** Level 5: Ultimate Shadow Code Challenge with rotating mixed puzzles & timer. */
   function createLevel5Puzzle() {
     const round = state.level5.round;
-    const timeLimits = [22, 18, 15];
+    const timeLimits = [20, 16, 13];
     const shapes = shuffle(SHAPE_NAMES);
     const angles = [-0.9, -0.5, 0.4, 0.85, 1.2];
     const rotA = angles[Math.floor(Math.random() * angles.length)];
@@ -617,6 +623,19 @@
     hudLevel.textContent = String(state.level);
     hudScore.textContent = String(state.score);
     hudState.textContent = state.mode;
+
+    const completed =
+      state.level === LEVELS.length && state.levelComplete
+        ? LEVELS.length
+        : Math.max(0, state.unlockedLevel - 1);
+    const pct = Math.round((completed / LEVELS.length) * 100);
+
+    if (dashCompleted) dashCompleted.textContent = `${completed} / ${LEVELS.length}`;
+    if (dashUnlocked) dashUnlocked.textContent = `${state.unlockedLevel} / ${LEVELS.length}`;
+    if (dashCurrent) dashCurrent.textContent = `Level ${state.level}`;
+    if (dashScore) dashScore.textContent = String(state.score);
+    if (dashBarFill) dashBarFill.style.width = `${pct}%`;
+
     saveProgress();
   }
 
@@ -637,7 +656,7 @@
       return;
     }
     state.level = levelId;
-    state.hintsLeft = MAX_HINTS;
+    state.hintsLeft = HINTS_BY_LEVEL[levelId] ?? MAX_HINTS;
     state.puzzleIndex = 0;
     state.levelComplete = false;
     state.levelFailed = false;
@@ -1765,7 +1784,7 @@
     ctx.stroke();
 
     if (state.level5.targetCombo) {
-      const spin = state.level5.animTime * (0.45 + state.level5.round * 0.25);
+      const spin = state.level5.animTime * (0.6 + state.level5.round * 0.35);
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(spin);

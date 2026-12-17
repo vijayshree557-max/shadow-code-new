@@ -23,6 +23,18 @@
       </div>
     </header>
 
+    <section class="progress-dashboard" aria-label="Progress Dashboard">
+      <div class="dash-metrics">
+        <span>Completed: <strong id="dash-completed">0 / 5</strong></span>
+        <span>Unlocked: <strong id="dash-unlocked">1 / 5</strong></span>
+        <span>Current: <strong id="dash-current">Level 1</strong></span>
+        <span>Total Score: <strong id="dash-score">0</strong></span>
+      </div>
+      <div class="dash-bar-track">
+        <div id="dash-bar-fill" class="dash-bar-fill" style="width: 0%"></div>
+      </div>
+    </section>
+
     <main class="stage">
       <canvas id="game-canvas" width="960" height="540" aria-label="Shadow Code Game Canvas"></canvas>
       <div id="overlay" class="overlay">
