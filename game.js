@@ -14,6 +14,7 @@
 
   const GameState = {
     READY: "READY",
+    LEVEL_SELECT: "LEVEL SELECT",
     RUNNING: "RUNNING",
     PAUSED: "PAUSED",
   };
@@ -101,11 +102,26 @@
   const SHAPE_NAMES = Object.keys(SHAPES);
   const PUZZLES_PER_LEVEL = 5;
 
+  const LEVELS = [
+    { id: 1, name: "Shadow Basics", icon: "rocket" },
+    { id: 2, name: "Neon Mirage", icon: "shield" },
+    { id: 3, name: "Phantom Vault", icon: "crystal" },
+    { id: 4, name: "Cipher Core", icon: "star" },
+    { id: 5, name: "Eclipse Protocol", icon: "crown" },
+  ];
+
   const nextButtonRect = {
-    x: canvas.width / 2 - 90,
+    x: canvas.width / 2 - 95,
     y: 484,
-    width: 180,
+    width: 190,
     height: 40,
+  };
+
+  const backButtonRect = {
+    x: 32,
+    y: 28,
+    width: 110,
+    height: 36,
   };
 
   const state = {
@@ -165,6 +181,22 @@
     }));
   }
 
+  function getLevelCardRects() {
+    const cardW = 156;
+    const cardH = 220;
+    const gap = 20;
+    const totalW = LEVELS.length * cardW + (LEVELS.length - 1) * gap;
+    const startX = (canvas.width - totalW) / 2;
+    const y = 175;
+    return LEVELS.map((lvl, idx) => ({
+      ...lvl,
+      x: startX + idx * (cardW + gap),
+      y,
+      width: cardW,
+      height: cardH,
+    }));
+  }
+
   function updateHud() {
     hudLevel.textContent = String(state.level);
     hudScore.textContent = String(state.score);
@@ -175,18 +207,36 @@
     statusMessage.textContent = message;
   }
 
-  function startGame() {
-    if (state.mode === GameState.RUNNING) return;
-    if (state.puzzle.options.length === 0) {
-      buildPuzzleQueue();
-      createPuzzle();
+  function openLevelSelect() {
+    state.mode = GameState.LEVEL_SELECT;
+    overlay.classList.add("hidden");
+    updateHud();
+    setStatus("Select an unlocked level to begin.");
+  }
+
+  function startLevel(levelId) {
+    if (levelId > state.unlockedLevel) {
+      setStatus(`Level ${levelId} is locked. Complete Level ${levelId - 1} first.`);
+      return;
     }
+    state.level = levelId;
+    state.puzzleIndex = 0;
+    state.levelComplete = false;
+    buildPuzzleQueue();
+    createPuzzle();
     state.mode = GameState.RUNNING;
     overlay.classList.add("hidden");
     updateHud();
     setStatus(
       `Level ${state.level} (Puzzle ${state.puzzleIndex + 1}/${PUZZLES_PER_LEVEL}): Select the matching shadow.`
     );
+  }
+
+  function backToOverlay() {
+    state.mode = GameState.READY;
+    overlay.classList.remove("hidden");
+    updateHud();
+    setStatus("System ready. Press Start to open Level Selection.");
   }
 
   function resetGame() {
@@ -205,14 +255,11 @@
 
   function advancePuzzle() {
     if (state.levelComplete) {
-      if (state.unlockedLevel < state.level + 1) return;
-      state.level += 1;
-      state.puzzleIndex = 0;
-      state.levelComplete = false;
-      buildPuzzleQueue();
-      createPuzzle();
-      updateHud();
-      setStatus(`Level ${state.level} unlocked! Match the object to its shadow.`);
+      if (state.unlockedLevel < state.level + 1 || state.level >= LEVELS.length) {
+        openLevelSelect();
+        return;
+      }
+      startLevel(state.level + 1);
       return;
     }
 
@@ -226,10 +273,14 @@
       );
     } else {
       state.levelComplete = true;
-      state.unlockedLevel = Math.max(state.unlockedLevel, state.level + 1);
-      setStatus(
-        `Level ${state.level} Complete! Final Score: ${state.score}. Level ${state.level + 1} unlocked!`
-      );
+      if (state.level < LEVELS.length) {
+        state.unlockedLevel = Math.max(state.unlockedLevel, state.level + 1);
+        setStatus(
+          `Level ${state.level} Complete! Final Score: ${state.score}. Level ${state.level + 1} unlocked!`
+        );
+      } else {
+        setStatus(`All Levels Complete! Final Score: ${state.score}.`);
+      }
     }
   }
 
@@ -279,6 +330,67 @@
       ctx.lineTo(canvas.width, y);
       ctx.stroke();
     }
+  }
+
+  function renderLevelSelect() {
+    // Back button
+    const { x: bx, y: by, width: bw, height: bh } = backButtonRect;
+    ctx.fillStyle = "rgba(17, 21, 32, 0.92)";
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, bw, bh, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#00e5ff";
+    ctx.font = "600 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("← Back", bx + bw / 2, by + 23);
+
+    // Title
+    ctx.fillStyle = "#00e5ff";
+    ctx.font = "700 28px 'Segoe UI', sans-serif";
+    ctx.fillText("SELECT LEVEL", canvas.width / 2, 92);
+
+    ctx.fillStyle = "#8a94a6";
+    ctx.font = "400 14px 'Segoe UI', sans-serif";
+    ctx.fillText("Complete each level to unlock the next challenge.", canvas.width / 2, 122);
+
+    // 5 Level Cards
+    const cards = getLevelCardRects();
+    cards.forEach((card) => {
+      const unlocked = card.id <= state.unlockedLevel;
+      ctx.fillStyle = unlocked ? "rgba(17, 21, 32, 0.95)" : "rgba(12, 15, 22, 0.8)";
+      ctx.strokeStyle = unlocked ? "#00e5ff" : "#232b3e";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(card.x, card.y, card.width, card.height, 12);
+      ctx.fill();
+      ctx.stroke();
+
+      // Level number
+      ctx.fillStyle = unlocked ? "#e5e9f0" : "#5c6578";
+      ctx.font = "700 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`LEVEL ${card.id}`, card.x + card.width / 2, card.y + 30);
+
+      // Unique icon
+      ctx.save();
+      ctx.translate(card.x + card.width / 2, card.y + 98);
+      SHAPES[card.icon](ctx, 34, unlocked ? "#00e5ff" : "#2d3548");
+      ctx.restore();
+
+      // Level name
+      ctx.fillStyle = unlocked ? "#e5e9f0" : "#5c6578";
+      ctx.font = "600 14px 'Segoe UI', sans-serif";
+      ctx.fillText(card.name, card.x + card.width / 2, card.y + 162);
+
+      // Lock / Unlock status badge
+      ctx.fillStyle = unlocked ? "#00e5ff" : "#ff3b5c";
+      ctx.font = "700 12px 'Segoe UI', sans-serif";
+      ctx.fillText(unlocked ? "UNLOCKED" : "LOCKED", card.x + card.width / 2, card.y + 194);
+    });
   }
 
   function renderTargetObject() {
@@ -401,14 +513,25 @@
 
     ctx.fillStyle = "#8a94a6";
     ctx.font = "400 14px 'Segoe UI', sans-serif";
-    ctx.fillText(`Level ${state.level + 1} Unlocked!`, canvas.width / 2, cardY + 148);
+    const subText =
+      state.level < LEVELS.length
+        ? `Level ${state.level + 1} Unlocked!`
+        : "You completed all levels!";
+    ctx.fillText(subText, canvas.width / 2, cardY + 148);
 
-    renderNextButton(`Next: Level ${state.level + 1} →`);
+    const btnLabel =
+      state.level < LEVELS.length ? `Next: Level ${state.level + 1} →` : "Level Select →";
+    renderNextButton(btnLabel);
   }
 
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     renderGrid();
+
+    if (state.mode === GameState.LEVEL_SELECT) {
+      renderLevelSelect();
+      return;
+    }
 
     if (state.levelComplete) {
       renderLevelComplete();
@@ -436,12 +559,26 @@
   }
 
   canvas.addEventListener("click", (e) => {
-    if (state.mode !== GameState.RUNNING) return;
     const rect = canvas.getBoundingClientRect();
     const scaleX = canvas.width / rect.width;
     const scaleY = canvas.height / rect.height;
     const x = (e.clientX - rect.left) * scaleX;
     const y = (e.clientY - rect.top) * scaleY;
+
+    if (state.mode === GameState.LEVEL_SELECT) {
+      if (isInsideRect(x, y, backButtonRect)) {
+        backToOverlay();
+        return;
+      }
+      const cards = getLevelCardRects();
+      const clickedCard = cards.find((card) => isInsideRect(x, y, card));
+      if (clickedCard) {
+        startLevel(clickedCard.id);
+      }
+      return;
+    }
+
+    if (state.mode !== GameState.RUNNING) return;
 
     if ((state.puzzle.solved || state.levelComplete) && isInsideRect(x, y, nextButtonRect)) {
       advancePuzzle();
@@ -464,8 +601,8 @@
     }
   });
 
-  btnStart.addEventListener("click", startGame);
-  btnOverlayStart.addEventListener("click", startGame);
+  btnStart.addEventListener("click", openLevelSelect);
+  btnOverlayStart.addEventListener("click", openLevelSelect);
   btnReset.addEventListener("click", resetGame);
 
   resetGame();
