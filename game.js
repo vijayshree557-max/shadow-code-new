@@ -14,6 +14,7 @@
   const overlay = document.getElementById("overlay");
 
   const btnSound = document.getElementById("btn-sound");
+  const btnPause = document.getElementById("btn-pause");
   const btnStart = document.getElementById("btn-start");
   const btnRetry = document.getElementById("btn-retry");
   const btnReset = document.getElementById("btn-reset");
@@ -698,6 +699,21 @@
       setStatus(
         `Level ${state.level} (Puzzle ${state.puzzleIndex + 1}/${PUZZLES_PER_LEVEL}): Select the matching shadow.`
       );
+    }
+  }
+
+  function togglePause() {
+    if (state.levelComplete || state.levelFailed) return;
+    if (state.mode === GameState.RUNNING) {
+      state.mode = GameState.PAUSED;
+      btnPause.textContent = "Resume";
+      updateHud();
+      setStatus("Game paused. Click Resume (or press P) to continue.");
+    } else if (state.mode === GameState.PAUSED) {
+      state.mode = GameState.RUNNING;
+      btnPause.textContent = "Pause";
+      updateHud();
+      setStatus(`Level ${state.level} resumed.`);
     }
   }
 
@@ -1938,6 +1954,20 @@
     });
   }
 
+  function renderPausedOverlay() {
+    ctx.fillStyle = "rgba(5, 7, 10, 0.86)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "#00e5ff";
+    ctx.font = "700 32px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("PAUSED", canvas.width / 2, canvas.height / 2 - 12);
+
+    ctx.fillStyle = "#8a94a6";
+    ctx.font = "400 15px 'Segoe UI', sans-serif";
+    ctx.fillText("Click Resume or press P to continue.", canvas.width / 2, canvas.height / 2 + 24);
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
@@ -1998,6 +2028,9 @@
     renderFeedback();
     renderHintButton();
     renderBursts();
+    if (state.mode === GameState.PAUSED) {
+      renderPausedOverlay();
+    }
     ctx.restore();
 
     // Level 1 Timer
@@ -2082,6 +2115,10 @@
   });
 
   window.addEventListener("keydown", (e) => {
+    if (e.key === "p" || e.key === "P" || e.key === "Escape") {
+      togglePause();
+      return;
+    }
     if (state.mode !== GameState.RUNNING) return;
     const canAdvance =
       state.puzzle.solved ||
@@ -2103,6 +2140,10 @@
     state.soundEnabled = !state.soundEnabled;
     btnSound.textContent = state.soundEnabled ? "Sound: ON" : "Sound: OFF";
     if (state.soundEnabled) SoundFX.click();
+  });
+  btnPause.addEventListener("click", () => {
+    SoundFX.click();
+    togglePause();
   });
   btnStart.addEventListener("click", () => {
     SoundFX.click();
