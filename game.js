@@ -10,6 +10,7 @@
 
   const btnSound = document.getElementById("btn-sound");
   const btnStart = document.getElementById("btn-start");
+  const btnRetry = document.getElementById("btn-retry");
   const btnReset = document.getElementById("btn-reset");
   const btnOverlayStart = document.getElementById("btn-overlay-start");
 
@@ -158,6 +159,12 @@
     levelComplete: false,
     levelFailed: false,
     lastTime: 0,
+    anim: {
+      time: 0,
+      transition: 0,
+      shake: 0,
+      bursts: [], // [{ x, y, radius, alpha, color }]
+    },
     puzzleQueue: [],
     puzzle: {
       targetShape: "rocket",
@@ -331,6 +338,7 @@
     state.puzzle.feedback = null;
     state.puzzle.solved = false;
     state.puzzle.timeLeft = LEVEL1_TIME_LIMIT;
+    state.anim.transition = 0;
     state.puzzle.options = optionShapes.map((shape, index) => ({
       shape,
       x: startX + index * (cardWidth + gap),
@@ -1093,7 +1101,22 @@
     }
   }
 
+  function spawnBurst(x, y, color = "#00e5ff") {
+    state.anim.bursts.push({ x, y, radius: 14, alpha: 0.9, color });
+  }
+
   function update(dt) {
+    state.anim.time += dt;
+    state.anim.transition = Math.min(1, state.anim.transition + dt * 4);
+    state.anim.shake = Math.max(0, state.anim.shake - dt);
+    state.anim.bursts = state.anim.bursts
+      .map((b) => ({
+        ...b,
+        radius: b.radius + dt * 190,
+        alpha: b.alpha - dt * 1.6,
+      }))
+      .filter((b) => b.alpha > 0);
+
     if (state.mode !== GameState.RUNNING || state.levelComplete || state.levelFailed) {
       return;
     }
@@ -1883,41 +1906,71 @@
     renderNextButton(btnLabel);
   }
 
+  function renderBursts() {
+    state.anim.bursts.forEach((b) => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, b.alpha);
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    if (state.anim.shake > 0) {
+      const mag = state.anim.shake * 18;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
     renderGrid();
 
     if (state.mode === GameState.LEVEL_SELECT) {
       renderLevelSelect();
+      renderBursts();
+      ctx.restore();
       return;
     }
 
     if (state.levelComplete) {
       renderLevelComplete();
+      renderBursts();
+      ctx.restore();
       return;
     }
 
     if (state.level === 2) {
       renderLevel2();
       renderHintButton();
+      renderBursts();
+      ctx.restore();
       return;
     }
 
     if (state.level === 3) {
       renderLevel3();
       renderHintButton();
+      renderBursts();
+      ctx.restore();
       return;
     }
 
     if (state.level === 4) {
       renderLevel4();
       renderHintButton();
+      renderBursts();
+      ctx.restore();
       return;
     }
 
     if (state.level === 5) {
       renderLevel5();
       renderHintButton();
+      renderBursts();
+      ctx.restore();
       return;
     }
 
@@ -1925,6 +1978,8 @@
     renderOptions();
     renderFeedback();
     renderHintButton();
+    renderBursts();
+    ctx.restore();
 
     // Level 1 Timer
     const l1Time = Math.ceil(state.puzzle.timeLeft);
@@ -2034,13 +2089,25 @@
     SoundFX.click();
     openLevelSelect();
   });
+  btnRetry.addEventListener("click", () => {
+    SoundFX.click();
+    if (state.mode === GameState.RUNNING) {
+      startLevel(state.level);
+    }
+  });
   btnOverlayStart.addEventListener("click", () => {
     SoundFX.click();
     openLevelSelect();
   });
   btnReset.addEventListener("click", () => {
     SoundFX.click();
-    resetGame();
+    if (
+      window.confirm(
+        "Restart the entire game? This will reset your saved progress and unlocked levels."
+      )
+    ) {
+      resetGame();
+    }
   });
 
   loadProgress();
