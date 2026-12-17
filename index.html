@@ -17,6 +17,7 @@
       </div>
       <div class="hud-controls">
         <button id="btn-sound" type="button">Sound: ON</button>
+        <button id="btn-stats" type="button">Stats</button>
         <button id="btn-settings" type="button">Settings</button>
         <button id="btn-pause" type="button">Pause</button>
         <button id="btn-start" type="button">Start</button>
@@ -45,6 +46,14 @@
           <h1 id="overlay-title">SHADOW CODE</h1>
           <p id="overlay-subtitle">Move with WASD or Arrow Keys. Press Start to begin.</p>
           <button id="btn-overlay-start" type="button">Enter the Shadow</button>
+        </div>
+      </div>
+
+      <div id="stats-modal" class="overlay hidden" role="dialog" aria-label="Level Statistics">
+        <div class="overlay-card stats-card">
+          <h2>LEVEL STATISTICS</h2>
+          <div id="stats-list" class="stats-list"></div>
+          <button id="btn-stats-close" type="button">Close</button>
         </div>
       </div>
 

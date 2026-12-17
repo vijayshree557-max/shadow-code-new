@@ -15,6 +15,10 @@
   const overlay = document.getElementById("overlay");
 
   const btnSound = document.getElementById("btn-sound");
+  const btnStats = document.getElementById("btn-stats");
+  const btnStatsClose = document.getElementById("btn-stats-close");
+  const statsModal = document.getElementById("stats-modal");
+  const statsList = document.getElementById("stats-list");
   const btnSettings = document.getElementById("btn-settings");
   const btnSettingsClose = document.getElementById("btn-settings-close");
   const settingsModal = document.getElementById("settings-modal");
@@ -177,6 +181,10 @@
     score: 0,
     hintsLeft: MAX_HINTS,
     usedHintThisLevel: false,
+    levelStartTime: 0,
+    levelAttemptsUsed: 0,
+    levelHintsUsed: 0,
+    levelStats: {}, // { [levelId]: { timeSec, score, attempts, hints } }
     achievements: [],
     soundEnabled: true,
     animationsEnabled: true,
@@ -345,6 +353,7 @@
           unlockedLevel: state.unlockedLevel,
           score: state.score,
           achievements: state.achievements,
+          levelStats: state.levelStats,
         })
       );
     } catch {
@@ -366,9 +375,36 @@
       if (Array.isArray(data.achievements)) {
         state.achievements = data.achievements;
       }
+      if (data.levelStats && typeof data.levelStats === "object") {
+        state.levelStats = data.levelStats;
+      }
     } catch {
       // Ignore malformed storage data
     }
+  }
+
+  function recordLevelStats(levelId) {
+    const elapsed = Math.max(0.1, (performance.now() - state.levelStartTime) / 1000);
+    state.levelStats[levelId] = {
+      timeSec: elapsed.toFixed(1),
+      score: state.score,
+      attempts: state.levelAttemptsUsed,
+      hints: state.levelHintsUsed,
+    };
+    saveProgress();
+  }
+
+  function renderStatsModal() {
+    if (!statsList) return;
+    const header = `<div class="stat-row header"><span>Level</span><span>Time</span><span>Score</span><span>Attempts</span><span>Hints</span></div>`;
+    const rows = LEVELS.map((lvl) => {
+      const s = state.levelStats[lvl.id];
+      if (!s) {
+        return `<div class="stat-row"><span>L${lvl.id}: ${lvl.name}</span><span>—</span><span>—</span><span>—</span><span>—</span></div>`;
+      }
+      return `<div class="stat-row"><span>L${lvl.id}: ${lvl.name}</span><span>${s.timeSec}s</span><span>${s.score}</span><span>${s.attempts}</span><span>${s.hints}</span></div>`;
+    }).join("");
+    statsList.innerHTML = header + rows;
   }
 
   function unlockAchievement(id) {
@@ -736,6 +772,9 @@
     state.level = levelId;
     state.hintsLeft = HINTS_BY_LEVEL[levelId] ?? MAX_HINTS;
     state.usedHintThisLevel = false;
+    state.levelStartTime = performance.now();
+    state.levelAttemptsUsed = 0;
+    state.levelHintsUsed = 0;
     state.puzzleIndex = 0;
     state.levelComplete = false;
     state.levelFailed = false;
@@ -976,6 +1015,7 @@
 
     state.hintsLeft -= 1;
     state.usedHintThisLevel = true;
+    state.levelHintsUsed += 1;
     state.score = Math.max(0, state.score - HINT_COST);
     updateHud();
     setStatus(`Hint used (-${HINT_COST} pts). ${state.hintsLeft} hints remaining.`);
@@ -2224,6 +2264,15 @@
     if (settingSound) settingSound.checked = state.soundEnabled;
     saveSettings();
     if (state.soundEnabled) SoundFX.click();
+  });
+  btnStats.addEventListener("click", () => {
+    SoundFX.click();
+    renderStatsModal();
+    statsModal.classList.remove("hidden");
+  });
+  btnStatsClose.addEventListener("click", () => {
+    SoundFX.click();
+    statsModal.classList.add("hidden");
   });
   btnSettings.addEventListener("click", () => {
     SoundFX.click();
