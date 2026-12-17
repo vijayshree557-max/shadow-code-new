@@ -113,6 +113,8 @@
   const LEVEL4_RECALL_TIME = 20;
   const LEVEL5_ROUNDS = 3;
   const LEVEL5_MAX_ATTEMPTS = 2;
+  const MAX_HINTS = 3;
+  const HINT_COST = 20;
   const STORAGE_KEY = "shadow_code_progress_v1";
 
   const LEVELS = [
@@ -137,11 +139,19 @@
     height: 36,
   };
 
+  const hintButtonRect = {
+    x: 40,
+    y: 484,
+    width: 170,
+    height: 38,
+  };
+
   const state = {
     mode: GameState.READY,
     level: 1,
     unlockedLevel: 1,
     score: 0,
+    hintsLeft: MAX_HINTS,
     puzzleIndex: 0,
     levelComplete: false,
     levelFailed: false,
@@ -558,6 +568,7 @@
       return;
     }
     state.level = levelId;
+    state.hintsLeft = MAX_HINTS;
     state.puzzleIndex = 0;
     state.levelComplete = false;
     state.levelFailed = false;
@@ -614,6 +625,7 @@
     state.level = 1;
     state.unlockedLevel = 1;
     state.score = 0;
+    state.hintsLeft = MAX_HINTS;
     state.puzzleIndex = 0;
     state.levelComplete = false;
     state.levelFailed = false;
@@ -726,6 +738,73 @@
         setStatus(`All Levels Complete! Final Score: ${state.score}.`);
       }
     }
+  }
+
+  function useHint() {
+    if (state.mode !== GameState.RUNNING || state.levelComplete || state.levelFailed) return;
+    if (state.hintsLeft <= 0) {
+      setStatus("No hints remaining for this level!");
+      return;
+    }
+
+    if (state.level === 4) {
+      if (state.level4.phase !== "RECALL" || state.level4.solved) return;
+      const wrongTiles = state.level4.tiles.filter(
+        (t) =>
+          !t.revealed &&
+          !(t.shape === state.level4.targetShape && t.rot === state.level4.targetRot)
+      );
+      if (wrongTiles.length === 0) return;
+      const revealCount = Math.min(2, wrongTiles.length);
+      for (let i = 0; i < revealCount; i += 1) {
+        wrongTiles[i].revealed = true;
+        wrongTiles[i].status = "wrong";
+      }
+    } else {
+      let options = state.puzzle.options;
+      let isSolved = state.puzzle.solved;
+      const isCorrectFn = (opt) => opt.shape === state.puzzle.targetShape;
+
+      if (state.level === 2) {
+        options = state.level2.options;
+        isSolved = state.level2.solved;
+      } else if (state.level === 3) {
+        options = state.level3.options;
+        isSolved = state.level3.solved;
+      } else if (state.level === 5) {
+        options = state.level5.options;
+        isSolved = state.level5.solved;
+      }
+
+      if (isSolved) return;
+      const wrongOpts = options.filter((opt) =>
+        state.level === 1 ? !isCorrectFn(opt) && opt.status === "idle" : !opt.isCorrect && opt.status === "idle"
+      );
+      if (wrongOpts.length === 0) return;
+      wrongOpts[0].status = "wrong";
+    }
+
+    state.hintsLeft -= 1;
+    state.score = Math.max(0, state.score - HINT_COST);
+    updateHud();
+    setStatus(`Hint used (-${HINT_COST} pts). ${state.hintsLeft} hints remaining.`);
+  }
+
+  function renderHintButton() {
+    const { x, y, width, height } = hintButtonRect;
+    const disabled = state.hintsLeft <= 0;
+    ctx.fillStyle = disabled ? "rgba(17, 21, 32, 0.5)" : "rgba(17, 21, 32, 0.92)";
+    ctx.strokeStyle = disabled ? "#232b3e" : "#00e5ff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = disabled ? "#5c6578" : "#00e5ff";
+    ctx.font = "600 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`Hint (${state.hintsLeft}) -${HINT_COST}pts`, x + width / 2, y + 24);
   }
 
   function checkLevel2Answer(index) {
@@ -1753,27 +1832,32 @@
 
     if (state.level === 2) {
       renderLevel2();
+      renderHintButton();
       return;
     }
 
     if (state.level === 3) {
       renderLevel3();
+      renderHintButton();
       return;
     }
 
     if (state.level === 4) {
       renderLevel4();
+      renderHintButton();
       return;
     }
 
     if (state.level === 5) {
       renderLevel5();
+      renderHintButton();
       return;
     }
 
     renderTargetObject();
     renderOptions();
     renderFeedback();
+    renderHintButton();
 
     // Level 1 Timer
     const l1Time = Math.ceil(state.puzzle.timeLeft);
@@ -1840,6 +1924,11 @@
       return;
     }
 
+    if (isInsideRect(x, y, hintButtonRect)) {
+      useHint();
+      return;
+    }
+
     let activeOptions = state.puzzle.options;
     if (state.level === 2) activeOptions = state.level2.options;
     else if (state.level === 3) activeOptions = state.level3.options;
@@ -1861,6 +1950,8 @@
 
     if (e.key >= "1" && e.key <= "4") {
       checkAnswer(Number(e.key) - 1);
+    } else if (e.key === "h" || e.key === "H") {
+      useHint();
     } else if ((e.key === "Enter" || e.key === " ") && canAdvance) {
       e.preventDefault();
       advancePuzzle();
