@@ -18,34 +18,136 @@
     PAUSED: "PAUSED",
   };
 
+  /** Shape drawing helpers centered at (0, 0) with approximate radius r. */
+  const SHAPES = {
+    rocket(c, r, fill) {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.moveTo(0, -r);
+      c.lineTo(r * 0.55, r * 0.25);
+      c.lineTo(r * 0.85, r * 0.75);
+      c.lineTo(r * 0.3, r * 0.55);
+      c.lineTo(0, r * 0.9);
+      c.lineTo(-r * 0.3, r * 0.55);
+      c.lineTo(-r * 0.85, r * 0.75);
+      c.lineTo(-r * 0.55, r * 0.25);
+      c.closePath();
+      c.fill();
+    },
+    shield(c, r, fill) {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.moveTo(0, -r * 0.9);
+      c.lineTo(r * 0.8, -r * 0.55);
+      c.lineTo(r * 0.68, r * 0.25);
+      c.lineTo(0, r * 0.95);
+      c.lineTo(-r * 0.68, r * 0.25);
+      c.lineTo(-r * 0.8, -r * 0.55);
+      c.closePath();
+      c.fill();
+    },
+    crystal(c, r, fill) {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.moveTo(0, -r);
+      c.lineTo(r * 0.65, -r * 0.2);
+      c.lineTo(r * 0.45, r * 0.85);
+      c.lineTo(-r * 0.45, r * 0.85);
+      c.lineTo(-r * 0.65, -r * 0.2);
+      c.closePath();
+      c.fill();
+    },
+    star(c, r, fill) {
+      c.fillStyle = fill;
+      c.beginPath();
+      const spikes = 5;
+      const outer = r;
+      const inner = r * 0.44;
+      for (let i = 0; i < spikes * 2; i += 1) {
+        const rad = i % 2 === 0 ? outer : inner;
+        const angle = (i * Math.PI) / spikes - Math.PI / 2;
+        const x = Math.cos(angle) * rad;
+        const y = Math.sin(angle) * rad;
+        if (i === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.closePath();
+      c.fill();
+    },
+    key(c, r, fill) {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.arc(-r * 0.42, 0, r * 0.42, 0, Math.PI * 2);
+      c.fill();
+      c.fillRect(-r * 0.05, -r * 0.14, r * 0.95, r * 0.28);
+      c.fillRect(r * 0.5, r * 0.14, r * 0.16, r * 0.28);
+      c.fillRect(r * 0.74, r * 0.14, r * 0.16, r * 0.22);
+    },
+    crown(c, r, fill) {
+      c.fillStyle = fill;
+      c.beginPath();
+      c.moveTo(-r * 0.85, r * 0.6);
+      c.lineTo(-r * 0.9, -r * 0.45);
+      c.lineTo(-r * 0.35, r * 0.05);
+      c.lineTo(0, -r * 0.75);
+      c.lineTo(r * 0.35, r * 0.05);
+      c.lineTo(r * 0.9, -r * 0.45);
+      c.lineTo(r * 0.85, r * 0.6);
+      c.closePath();
+      c.fill();
+    },
+  };
+
+  const SHAPE_NAMES = Object.keys(SHAPES);
+
   const state = {
     mode: GameState.READY,
     level: 1,
     score: 0,
     lastTime: 0,
-    keys: new Set(),
-    player: {
-      x: canvas.width / 2,
-      y: canvas.height / 2,
-      radius: 14,
-      speed: 240,
-      color: "#00e5ff",
+    puzzle: {
+      targetShape: "rocket",
+      options: [],
+      selectedIndex: -1,
+      feedback: null, // { type: "correct" | "wrong", text: string, timer: number }
+      locked: false,
     },
-    nodes: [],
   };
 
-  /** Spawn collectible data nodes on the canvas. */
-  function spawnNodes(count = 5) {
-    state.nodes = [];
-    const padding = 40;
-    for (let i = 0; i < count; i += 1) {
-      state.nodes.push({
-        x: padding + Math.random() * (canvas.width - padding * 2),
-        y: padding + Math.random() * (canvas.height - padding * 2),
-        radius: 8,
-        collected: false,
-      });
+  function shuffle(array) {
+    const copy = [...array];
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
     }
+    return copy;
+  }
+
+  /** Build a shadow matching puzzle with 1 target object and 4 shadow options. */
+  function createPuzzle() {
+    const shuffled = shuffle(SHAPE_NAMES);
+    const targetShape = shuffled[0];
+    const optionShapes = shuffle(shuffled.slice(0, 4));
+
+    const cardWidth = 170;
+    const cardHeight = 150;
+    const gap = 28;
+    const totalWidth = optionShapes.length * cardWidth + (optionShapes.length - 1) * gap;
+    const startX = (canvas.width - totalWidth) / 2;
+    const cardY = 320;
+
+    state.puzzle.targetShape = targetShape;
+    state.puzzle.selectedIndex = -1;
+    state.puzzle.feedback = null;
+    state.puzzle.locked = false;
+    state.puzzle.options = optionShapes.map((shape, index) => ({
+      shape,
+      x: startX + index * (cardWidth + gap),
+      y: cardY,
+      width: cardWidth,
+      height: cardHeight,
+      status: "idle", // "idle" | "correct" | "wrong"
+    }));
   }
 
   function updateHud() {
@@ -60,73 +162,72 @@
 
   function startGame() {
     if (state.mode === GameState.RUNNING) return;
-    if (state.nodes.length === 0) {
-      spawnNodes(5);
+    if (state.puzzle.options.length === 0) {
+      createPuzzle();
     }
     state.mode = GameState.RUNNING;
     overlay.classList.add("hidden");
     updateHud();
-    setStatus("Infiltration active. Collect glowing data nodes.");
+    setStatus("Level 1: Click the shadow that matches the object above (or press 1-4).");
   }
 
   function resetGame() {
     state.mode = GameState.READY;
     state.level = 1;
     state.score = 0;
-    state.player.x = canvas.width / 2;
-    state.player.y = canvas.height / 2;
-    spawnNodes(5);
+    createPuzzle();
     overlay.classList.remove("hidden");
     updateHud();
     setStatus("System reset. Waiting for input...");
   }
 
+  function checkAnswer(index) {
+    if (state.mode !== GameState.RUNNING || state.puzzle.locked) return;
+    const option = state.puzzle.options[index];
+    if (!option) return;
+
+    state.puzzle.selectedIndex = index;
+
+    if (option.shape === state.puzzle.targetShape) {
+      option.status = "correct";
+      state.puzzle.locked = true;
+      state.score += 100;
+      state.puzzle.feedback = {
+        type: "correct",
+        text: "CORRECT! +100 pts",
+        timer: 1.1,
+      };
+      updateHud();
+      setStatus("Correct shadow matched! +100 points. Loading next puzzle...");
+    } else {
+      option.status = "wrong";
+      state.score = Math.max(0, state.score - 25);
+      state.puzzle.feedback = {
+        type: "wrong",
+        text: "WRONG SHADOW! -25 pts",
+        timer: 1.0,
+      };
+      updateHud();
+      setStatus("Wrong shadow! Try another option.");
+    }
+  }
+
   function update(dt) {
     if (state.mode !== GameState.RUNNING) return;
 
-    const { player, keys } = state;
-    let dx = 0;
-    let dy = 0;
-
-    if (keys.has("ArrowUp") || keys.has("KeyW")) dy -= 1;
-    if (keys.has("ArrowDown") || keys.has("KeyS")) dy += 1;
-    if (keys.has("ArrowLeft") || keys.has("KeyA")) dx -= 1;
-    if (keys.has("ArrowRight") || keys.has("KeyD")) dx += 1;
-
-    if (dx !== 0 || dy !== 0) {
-      const length = Math.hypot(dx, dy);
-      dx /= length;
-      dy /= length;
-    }
-
-    player.x = Math.max(
-      player.radius,
-      Math.min(canvas.width - player.radius, player.x + dx * player.speed * dt)
-    );
-    player.y = Math.max(
-      player.radius,
-      Math.min(canvas.height - player.radius, player.y + dy * player.speed * dt)
-    );
-
-    // Check node collection
-    let remaining = 0;
-    for (const node of state.nodes) {
-      if (node.collected) continue;
-      const dist = Math.hypot(player.x - node.x, player.y - node.y);
-      if (dist < player.radius + node.radius) {
-        node.collected = true;
-        state.score += 100;
-        updateHud();
-      } else {
-        remaining += 1;
+    const { feedback } = state.puzzle;
+    if (feedback) {
+      feedback.timer -= dt;
+      if (feedback.timer <= 0) {
+        if (feedback.type === "correct") {
+          state.level += 1;
+          createPuzzle();
+          updateHud();
+          setStatus(`Level ${state.level}: Match the new object to its shadow.`);
+        } else {
+          state.puzzle.feedback = null;
+        }
       }
-    }
-
-    if (remaining === 0) {
-      state.level += 1;
-      spawnNodes(4 + state.level);
-      updateHud();
-      setStatus(`Level ${state.level} reached. New nodes deployed.`);
     }
   }
 
@@ -149,25 +250,90 @@
     }
   }
 
+  function renderTargetObject() {
+    const centerX = canvas.width / 2;
+    const centerY = 145;
+
+    // Pedestal / frame
+    ctx.fillStyle = "rgba(17, 21, 32, 0.9)";
+    ctx.strokeStyle = "#232b3e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(centerX - 110, 48, 220, 190, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#8a94a6";
+    ctx.font = "600 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("TARGET OBJECT", centerX, 72);
+
+    ctx.save();
+    ctx.translate(centerX, centerY + 8);
+    SHAPES[state.puzzle.targetShape](ctx, 56, "#00e5ff");
+    ctx.restore();
+  }
+
+  function renderOptions() {
+    ctx.fillStyle = "#8a94a6";
+    ctx.font = "600 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("SELECT THE MATCHING SHADOW", canvas.width / 2, 294);
+
+    state.puzzle.options.forEach((opt, idx) => {
+      let borderColor = "#232b3e";
+      let bgColor = "rgba(17, 21, 32, 0.92)";
+
+      if (opt.status === "correct") {
+        borderColor = "#00e5ff";
+        bgColor = "rgba(0, 229, 255, 0.14)";
+      } else if (opt.status === "wrong") {
+        borderColor = "#ff3b5c";
+        bgColor = "rgba(255, 59, 92, 0.14)";
+      }
+
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(opt.x, opt.y, opt.width, opt.height, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Option number badge
+      ctx.fillStyle = "#8a94a6";
+      ctx.font = "600 12px 'Segoe UI', sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`${idx + 1}`, opt.x + 12, opt.y + 22);
+
+      // Shadow silhouette
+      ctx.save();
+      ctx.translate(opt.x + opt.width / 2, opt.y + opt.height / 2 + 4);
+      SHAPES[opt.shape](ctx, 44, "#04060a");
+      ctx.strokeStyle = "rgba(229, 233, 240, 0.18)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  function renderFeedback() {
+    const { feedback } = state.puzzle;
+    if (!feedback) return;
+
+    const isCorrect = feedback.type === "correct";
+    ctx.fillStyle = isCorrect ? "#00e5ff" : "#ff3b5c";
+    ctx.font = "700 20px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(feedback.text, canvas.width / 2, 266);
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     renderGrid();
-
-    // Render data nodes
-    for (const node of state.nodes) {
-      if (node.collected) continue;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
-      ctx.fillStyle = "#ff3b5c";
-      ctx.fill();
-    }
-
-    // Render player
-    const { player } = state;
-    ctx.beginPath();
-    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
-    ctx.fillStyle = player.color;
-    ctx.fill();
+    renderTargetObject();
+    renderOptions();
+    renderFeedback();
   }
 
   function loop(timestamp) {
@@ -179,12 +345,27 @@
     requestAnimationFrame(loop);
   }
 
-  window.addEventListener("keydown", (e) => {
-    state.keys.add(e.code);
+  canvas.addEventListener("click", (e) => {
+    if (state.mode !== GameState.RUNNING) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = (e.clientX - rect.left) * scaleX;
+    const y = (e.clientY - rect.top) * scaleY;
+
+    const index = state.puzzle.options.findIndex(
+      (opt) => x >= opt.x && x <= opt.x + opt.width && y >= opt.y && y <= opt.y + opt.height
+    );
+    if (index !== -1) {
+      checkAnswer(index);
+    }
   });
 
-  window.addEventListener("keyup", (e) => {
-    state.keys.delete(e.code);
+  window.addEventListener("keydown", (e) => {
+    if (state.mode !== GameState.RUNNING) return;
+    if (e.key >= "1" && e.key <= "4") {
+      checkAnswer(Number(e.key) - 1);
+    }
   });
 
   btnStart.addEventListener("click", startGame);
