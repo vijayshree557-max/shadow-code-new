@@ -109,6 +109,8 @@
   const LEVEL3_TIME_LIMIT = 25;
   const LEVEL4_ROUNDS = 3;
   const LEVEL4_MAX_ATTEMPTS = 2;
+  const LEVEL5_ROUNDS = 3;
+  const LEVEL5_MAX_ATTEMPTS = 2;
 
   const LEVELS = [
     { id: 1, name: "Shadow Basics", icon: "rocket" },
@@ -177,6 +179,16 @@
       tiles: [], // [{ shape, rot, x, y, width, height, revealed, status }]
       targetShape: "rocket",
       targetRot: 0,
+      feedback: null,
+      solved: false,
+    },
+    level5: {
+      round: 0,
+      attemptsLeft: LEVEL5_MAX_ATTEMPTS,
+      timeLeft: 22,
+      animTime: 0,
+      targetCombo: null,
+      options: [],
       feedback: null,
       solved: false,
     },
@@ -396,6 +408,79 @@
     state.level4.solved = false;
   }
 
+  /** Level 5: Ultimate Shadow Code Challenge with rotating mixed puzzles & timer. */
+  function createLevel5Puzzle() {
+    const round = state.level5.round;
+    const timeLimits = [22, 18, 15];
+    const shapes = shuffle(SHAPE_NAMES);
+    const angles = [-0.9, -0.5, 0.4, 0.85, 1.2];
+    const rotA = angles[Math.floor(Math.random() * angles.length)];
+    const rotB = angles[Math.floor(Math.random() * angles.length)];
+
+    const targetCombo = {
+      shapeA: shapes[0],
+      rotA,
+      shapeB: shapes[1],
+      rotB,
+      offsetX: 16,
+      offsetY: 10,
+      isCorrect: true,
+    };
+
+    const allCombos = shuffle([
+      targetCombo,
+      {
+        shapeA: shapes[0],
+        rotA: rotA + Math.PI / 2,
+        shapeB: shapes[1],
+        rotB: rotB - 0.6,
+        offsetX: -14,
+        offsetY: 12,
+        isCorrect: false,
+      },
+      {
+        shapeA: shapes[2],
+        rotA,
+        shapeB: shapes[1],
+        rotB,
+        offsetX: 16,
+        offsetY: 10,
+        isCorrect: false,
+      },
+      {
+        shapeA: shapes[0],
+        rotA,
+        shapeB: shapes[3],
+        rotB: -rotB,
+        offsetX: -12,
+        offsetY: -12,
+        isCorrect: false,
+      },
+    ]);
+
+    const cardW = 195;
+    const cardH = 148;
+    const gap = 22;
+    const totalW = allCombos.length * cardW + (allCombos.length - 1) * gap;
+    const startX = (canvas.width - totalW) / 2;
+    const y = 312;
+
+    state.level5.attemptsLeft = LEVEL5_MAX_ATTEMPTS;
+    state.level5.timeLeft = timeLimits[round] || 15;
+    state.level5.targetCombo = targetCombo;
+    state.level5.feedback = null;
+    state.level5.solved = false;
+    state.level5.options = allCombos.map((combo, idx) => ({
+      ...combo,
+      x: startX + idx * (cardW + gap),
+      y,
+      width: cardW,
+      height: cardH,
+      status: "idle",
+      patternSeed: idx + 1,
+    }));
+  }
+
   function getLevelCardRects() {
     const cardW = 156;
     const cardH = 220;
@@ -461,6 +546,13 @@
       updateHud();
       setStatus(
         `Level 4 (Round 1/${LEVEL4_ROUNDS}): Memorize the shadow positions before they hide!`
+      );
+    } else if (levelId === 5) {
+      state.level5.round = 0;
+      createLevel5Puzzle();
+      updateHud();
+      setStatus(
+        `Level 5 (Eclipse 1/${LEVEL5_ROUNDS}): Decode the rotating Eclipse Protocol before time runs out!`
       );
     } else {
       buildPuzzleQueue();
@@ -553,6 +645,21 @@
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 5);
         setStatus(`Level 4 Complete! Final Score: ${state.score}. Level 5 unlocked!`);
+      }
+      return;
+    }
+
+    if (state.level === 5) {
+      if (!state.level5.solved) return;
+      if (state.level5.round + 1 < LEVEL5_ROUNDS) {
+        state.level5.round += 1;
+        createLevel5Puzzle();
+        setStatus(
+          `Level 5 (Eclipse ${state.level5.round + 1}/${LEVEL5_ROUNDS}): Decode the next rotating pattern!`
+        );
+      } else {
+        state.levelComplete = true;
+        setStatus(`VICTORY! You mastered all 5 levels of Shadow Code! Final Score: ${state.score}`);
       }
       return;
     }
@@ -706,6 +813,46 @@
     }
   }
 
+  function checkLevel5Answer(index) {
+    if (state.level5.solved || state.levelFailed || state.levelComplete) return;
+    const option = state.level5.options[index];
+    if (!option) return;
+
+    if (option.isCorrect) {
+      option.status = "correct";
+      state.level5.solved = true;
+      const timeBonus = Math.ceil(state.level5.timeLeft) * 10;
+      const gained = 350 + timeBonus;
+      state.score += gained;
+      state.level5.feedback = {
+        type: "correct",
+        text: `ECLIPSE DECODED! +${gained} pts`,
+      };
+      updateHud();
+      setStatus(`Eclipse decoded! +${gained} pts. Click Next to continue.`);
+    } else {
+      option.status = "wrong";
+      state.level5.attemptsLeft -= 1;
+      state.score = Math.max(0, state.score - 60);
+      updateHud();
+
+      if (state.level5.attemptsLeft <= 0) {
+        state.levelFailed = true;
+        state.level5.feedback = {
+          type: "wrong",
+          text: "PROTOCOL BREACHED! OUT OF ATTEMPTS",
+        };
+        setStatus("Out of attempts! Click Retry Level 5 to try again.");
+      } else {
+        state.level5.feedback = {
+          type: "wrong",
+          text: `WRONG! ${state.level5.attemptsLeft} attempt left`,
+        };
+        setStatus(`Wrong pattern! ${state.level5.attemptsLeft} attempt remaining.`);
+      }
+    }
+  }
+
   function checkAnswer(index) {
     if (state.mode !== GameState.RUNNING || state.levelComplete || state.levelFailed) return;
 
@@ -721,6 +868,11 @@
 
     if (state.level === 4) {
       checkLevel4Answer(index);
+      return;
+    }
+
+    if (state.level === 5) {
+      checkLevel5Answer(index);
       return;
     }
 
@@ -783,6 +935,17 @@
       if (state.level4.memorizeTimer <= 0) {
         state.level4.phase = "RECALL";
         setStatus("Shadows hidden! Click the tile where the target shadow was located.");
+      }
+    } else if (state.level === 5 && !state.level5.solved) {
+      state.level5.animTime += dt;
+      state.level5.timeLeft = Math.max(0, state.level5.timeLeft - dt);
+      if (state.level5.timeLeft <= 0) {
+        state.levelFailed = true;
+        state.level5.feedback = {
+          type: "wrong",
+          text: "ECLIPSE TIMEOUT!",
+        };
+        setStatus("Time ran out! Click Retry Level 5 to try again.");
       }
     }
   }
@@ -1323,6 +1486,124 @@
     }
   }
 
+  function renderLevel5() {
+    // Top bar: Round, Attempts, Timer
+    ctx.fillStyle = "rgba(17, 21, 32, 0.9)";
+    ctx.strokeStyle = "#232b3e";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(40, 24, canvas.width - 80, 44, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = "700 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#00e5ff";
+    ctx.fillText(`ECLIPSE ${state.level5.round + 1} / ${LEVEL5_ROUNDS}`, 64, 51);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = state.level5.attemptsLeft <= 1 ? "#ff3b5c" : "#e5e9f0";
+    ctx.fillText(
+      `ATTEMPTS: ${state.level5.attemptsLeft} / ${LEVEL5_MAX_ATTEMPTS}`,
+      canvas.width / 2,
+      51
+    );
+
+    const timeSec = Math.ceil(state.level5.timeLeft);
+    ctx.textAlign = "right";
+    ctx.fillStyle = timeSec <= 6 ? "#ff3b5c" : "#00e5ff";
+    ctx.fillText(`TIME: ${timeSec}s`, canvas.width - 64, 51);
+
+    // Center-top rotating Eclipse Ring
+    const cx = canvas.width / 2;
+    const cy = 172;
+    ctx.fillStyle = "rgba(17, 21, 32, 0.94)";
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 82, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (state.level5.targetCombo) {
+      const spin = state.level5.animTime * (0.45 + state.level5.round * 0.25);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(spin);
+      renderCombo(
+        ctx,
+        state.level5.targetCombo,
+        0,
+        0,
+        1.1,
+        "rgba(0, 229, 255, 0.85)",
+        "rgba(110, 245, 255, 0.6)",
+        false
+      );
+      ctx.restore();
+    }
+
+    if (state.level5.feedback) {
+      const isCorrect = state.level5.feedback.type === "correct";
+      ctx.fillStyle = isCorrect ? "#00e5ff" : "#ff3b5c";
+      ctx.font = "700 18px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(state.level5.feedback.text, cx, 286);
+    } else {
+      ctx.fillStyle = "#8a94a6";
+      ctx.font = "600 13px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("MATCH THE ROTATING ECLIPSE SHADOW", cx, 286);
+    }
+
+    // 4 Eclipse Options
+    state.level5.options.forEach((opt, idx) => {
+      let borderColor = "#232b3e";
+      let bgColor = "rgba(17, 21, 32, 0.92)";
+
+      if (opt.status === "correct") {
+        borderColor = "#00e5ff";
+        bgColor = "rgba(0, 229, 255, 0.14)";
+      } else if (opt.status === "wrong") {
+        borderColor = "#ff3b5c";
+        bgColor = "rgba(255, 59, 92, 0.14)";
+      }
+
+      ctx.fillStyle = bgColor;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(opt.x, opt.y, opt.width, opt.height, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      renderConfusingPattern(opt.x, opt.y, opt.width, opt.height, opt.patternSeed);
+
+      ctx.fillStyle = "#8a94a6";
+      ctx.font = "600 12px 'Segoe UI', sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(`${idx + 1}`, opt.x + 12, opt.y + 22);
+
+      renderCombo(
+        ctx,
+        opt,
+        opt.x + opt.width / 2,
+        opt.y + opt.height / 2 + 4,
+        0.92,
+        "rgba(4, 6, 10, 0.94)",
+        "rgba(10, 14, 22, 0.85)",
+        true
+      );
+    });
+
+    if (state.level5.solved) {
+      const label = state.level5.round + 1 < LEVEL5_ROUNDS ? "Next Eclipse →" : "Claim Victory →";
+      renderNextButton(label);
+    } else if (state.levelFailed) {
+      renderNextButton("Retry Level 5");
+    }
+  }
+
   function renderFeedback() {
     const { feedback } = state.puzzle;
     if (!feedback) return;
@@ -1415,6 +1696,11 @@
       return;
     }
 
+    if (state.level === 5) {
+      renderLevel5();
+      return;
+    }
+
     renderTargetObject();
     renderOptions();
     renderFeedback();
@@ -1466,6 +1752,7 @@
       state.level2.solved ||
       state.level3.solved ||
       state.level4.solved ||
+      state.level5.solved ||
       state.levelComplete ||
       state.levelFailed;
 
@@ -1478,6 +1765,7 @@
     if (state.level === 2) activeOptions = state.level2.options;
     else if (state.level === 3) activeOptions = state.level3.options;
     else if (state.level === 4) activeOptions = state.level4.tiles;
+    else if (state.level === 5) activeOptions = state.level5.options;
     const index = activeOptions.findIndex((opt) => isInsideRect(x, y, opt));
     if (index !== -1) {
       checkAnswer(index);
