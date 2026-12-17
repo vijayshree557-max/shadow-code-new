@@ -111,6 +111,7 @@
   const LEVEL4_MAX_ATTEMPTS = 2;
   const LEVEL5_ROUNDS = 3;
   const LEVEL5_MAX_ATTEMPTS = 2;
+  const STORAGE_KEY = "shadow_code_progress_v1";
 
   const LEVELS = [
     { id: 1, name: "Shadow Basics", icon: "rocket" },
@@ -193,6 +194,36 @@
       solved: false,
     },
   };
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          unlockedLevel: state.unlockedLevel,
+          score: state.score,
+        })
+      );
+    } catch {
+      // Ignore storage errors (e.g., private browsing)
+    }
+  }
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (typeof data.unlockedLevel === "number") {
+        state.unlockedLevel = Math.max(1, Math.min(LEVELS.length, data.unlockedLevel));
+      }
+      if (typeof data.score === "number" && data.score >= 0) {
+        state.score = data.score;
+      }
+    } catch {
+      // Ignore malformed storage data
+    }
+  }
 
   function shuffle(array) {
     const copy = [...array];
@@ -501,6 +532,7 @@
     hudLevel.textContent = String(state.level);
     hudScore.textContent = String(state.score);
     hudState.textContent = state.mode;
+    saveProgress();
   }
 
   function setStatus(message) {
@@ -579,6 +611,7 @@
     state.puzzleIndex = 0;
     state.levelComplete = false;
     state.levelFailed = false;
+    saveProgress();
     buildPuzzleQueue();
     createPuzzle();
     overlay.classList.remove("hidden");
@@ -1792,6 +1825,9 @@
   btnOverlayStart.addEventListener("click", openLevelSelect);
   btnReset.addEventListener("click", resetGame);
 
-  resetGame();
+  loadProgress();
+  buildPuzzleQueue();
+  createPuzzle();
+  updateHud();
   requestAnimationFrame(loop);
 })();
