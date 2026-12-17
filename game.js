@@ -99,18 +99,28 @@
   };
 
   const SHAPE_NAMES = Object.keys(SHAPES);
+  const PUZZLES_PER_LEVEL = 5;
+
+  const nextButtonRect = {
+    x: canvas.width / 2 - 90,
+    y: 484,
+    width: 180,
+    height: 40,
+  };
 
   const state = {
     mode: GameState.READY,
     level: 1,
     score: 0,
-    lastTime: 0,
+    puzzleIndex: 0,
+    levelComplete: false,
+    puzzleQueue: [],
     puzzle: {
       targetShape: "rocket",
       options: [],
       selectedIndex: -1,
-      feedback: null, // { type: "correct" | "wrong", text: string, timer: number }
-      locked: false,
+      feedback: null, // { type: "correct" | "wrong", text: string }
+      solved: false,
     },
   };
 
@@ -123,23 +133,27 @@
     return copy;
   }
 
-  /** Build a shadow matching puzzle with 1 target object and 4 shadow options. */
+  function buildPuzzleQueue() {
+    state.puzzleQueue = shuffle(SHAPE_NAMES).slice(0, PUZZLES_PER_LEVEL);
+  }
+
+  /** Build a shadow matching puzzle with 1 target object and 4 randomized shadow options. */
   function createPuzzle() {
-    const shuffled = shuffle(SHAPE_NAMES);
-    const targetShape = shuffled[0];
-    const optionShapes = shuffle(shuffled.slice(0, 4));
+    const targetShape = state.puzzleQueue[state.puzzleIndex] || SHAPE_NAMES[0];
+    const distractors = shuffle(SHAPE_NAMES.filter((name) => name !== targetShape)).slice(0, 3);
+    const optionShapes = shuffle([targetShape, ...distractors]);
 
     const cardWidth = 170;
-    const cardHeight = 150;
+    const cardHeight = 144;
     const gap = 28;
     const totalWidth = optionShapes.length * cardWidth + (optionShapes.length - 1) * gap;
     const startX = (canvas.width - totalWidth) / 2;
-    const cardY = 320;
+    const cardY = 316;
 
     state.puzzle.targetShape = targetShape;
     state.puzzle.selectedIndex = -1;
     state.puzzle.feedback = null;
-    state.puzzle.locked = false;
+    state.puzzle.solved = false;
     state.puzzle.options = optionShapes.map((shape, index) => ({
       shape,
       x: startX + index * (cardWidth + gap),
@@ -163,26 +177,58 @@
   function startGame() {
     if (state.mode === GameState.RUNNING) return;
     if (state.puzzle.options.length === 0) {
+      buildPuzzleQueue();
       createPuzzle();
     }
     state.mode = GameState.RUNNING;
     overlay.classList.add("hidden");
     updateHud();
-    setStatus("Level 1: Click the shadow that matches the object above (or press 1-4).");
+    setStatus(
+      `Level ${state.level} (Puzzle ${state.puzzleIndex + 1}/${PUZZLES_PER_LEVEL}): Select the matching shadow.`
+    );
   }
 
   function resetGame() {
     state.mode = GameState.READY;
     state.level = 1;
     state.score = 0;
+    state.puzzleIndex = 0;
+    state.levelComplete = false;
+    buildPuzzleQueue();
     createPuzzle();
     overlay.classList.remove("hidden");
     updateHud();
     setStatus("System reset. Waiting for input...");
   }
 
+  function advancePuzzle() {
+    if (state.levelComplete) {
+      state.level += 1;
+      state.puzzleIndex = 0;
+      state.levelComplete = false;
+      buildPuzzleQueue();
+      createPuzzle();
+      updateHud();
+      setStatus(`Level ${state.level} started! Match the object to its shadow.`);
+      return;
+    }
+
+    if (!state.puzzle.solved) return;
+
+    if (state.puzzleIndex + 1 < PUZZLES_PER_LEVEL) {
+      state.puzzleIndex += 1;
+      createPuzzle();
+      setStatus(
+        `Level ${state.level} (Puzzle ${state.puzzleIndex + 1}/${PUZZLES_PER_LEVEL}): Select the matching shadow.`
+      );
+    } else {
+      state.levelComplete = true;
+      setStatus(`Level ${state.level} Complete! Final Score: ${state.score}. Click Next to continue.`);
+    }
+  }
+
   function checkAnswer(index) {
-    if (state.mode !== GameState.RUNNING || state.puzzle.locked) return;
+    if (state.mode !== GameState.RUNNING || state.puzzle.solved || state.levelComplete) return;
     const option = state.puzzle.options[index];
     if (!option) return;
 
@@ -190,44 +236,23 @@
 
     if (option.shape === state.puzzle.targetShape) {
       option.status = "correct";
-      state.puzzle.locked = true;
+      state.puzzle.solved = true;
       state.score += 100;
       state.puzzle.feedback = {
         type: "correct",
         text: "CORRECT! +100 pts",
-        timer: 1.1,
       };
       updateHud();
-      setStatus("Correct shadow matched! +100 points. Loading next puzzle...");
+      setStatus("Correct shadow matched! Click Next (or press Enter) to continue.");
     } else {
       option.status = "wrong";
       state.score = Math.max(0, state.score - 25);
       state.puzzle.feedback = {
         type: "wrong",
         text: "WRONG SHADOW! -25 pts",
-        timer: 1.0,
       };
       updateHud();
       setStatus("Wrong shadow! Try another option.");
-    }
-  }
-
-  function update(dt) {
-    if (state.mode !== GameState.RUNNING) return;
-
-    const { feedback } = state.puzzle;
-    if (feedback) {
-      feedback.timer -= dt;
-      if (feedback.timer <= 0) {
-        if (feedback.type === "correct") {
-          state.level += 1;
-          createPuzzle();
-          updateHud();
-          setStatus(`Level ${state.level}: Match the new object to its shadow.`);
-        } else {
-          state.puzzle.feedback = null;
-        }
-      }
     }
   }
 
@@ -254,19 +279,22 @@
     const centerX = canvas.width / 2;
     const centerY = 145;
 
-    // Pedestal / frame
     ctx.fillStyle = "rgba(17, 21, 32, 0.9)";
     ctx.strokeStyle = "#232b3e";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(centerX - 110, 48, 220, 190, 12);
+    ctx.roundRect(centerX - 120, 44, 240, 190, 12);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = "#8a94a6";
     ctx.font = "600 13px 'Segoe UI', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("TARGET OBJECT", centerX, 72);
+    ctx.fillText(
+      `PUZZLE ${state.puzzleIndex + 1} / ${PUZZLES_PER_LEVEL} — TARGET OBJECT`,
+      centerX,
+      68
+    );
 
     ctx.save();
     ctx.translate(centerX, centerY + 8);
@@ -300,16 +328,14 @@
       ctx.fill();
       ctx.stroke();
 
-      // Option number badge
       ctx.fillStyle = "#8a94a6";
       ctx.font = "600 12px 'Segoe UI', sans-serif";
       ctx.textAlign = "left";
       ctx.fillText(`${idx + 1}`, opt.x + 12, opt.y + 22);
 
-      // Shadow silhouette
       ctx.save();
       ctx.translate(opt.x + opt.width / 2, opt.y + opt.height / 2 + 4);
-      SHAPES[opt.shape](ctx, 44, "#04060a");
+      SHAPES[opt.shape](ctx, 42, "#04060a");
       ctx.strokeStyle = "rgba(229, 233, 240, 0.18)";
       ctx.lineWidth = 1.5;
       ctx.stroke();
@@ -328,21 +354,79 @@
     ctx.fillText(feedback.text, canvas.width / 2, 266);
   }
 
+  function renderNextButton(label) {
+    const { x, y, width, height } = nextButtonRect;
+    ctx.fillStyle = "rgba(0, 229, 255, 0.16)";
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, height, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#e5e9f0";
+    ctx.font = "700 15px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, x + width / 2, y + 25);
+  }
+
+  function renderLevelComplete() {
+    const cardW = 460;
+    const cardH = 220;
+    const cardX = (canvas.width - cardW) / 2;
+    const cardY = 140;
+
+    ctx.fillStyle = "rgba(17, 21, 32, 0.96)";
+    ctx.strokeStyle = "#00e5ff";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#00e5ff";
+    ctx.font = "700 28px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`LEVEL ${state.level} COMPLETE!`, canvas.width / 2, cardY + 66);
+
+    ctx.fillStyle = "#e5e9f0";
+    ctx.font = "600 18px 'Segoe UI', sans-serif";
+    ctx.fillText(`Total Score: ${state.score}`, canvas.width / 2, cardY + 114);
+
+    ctx.fillStyle = "#8a94a6";
+    ctx.font = "400 14px 'Segoe UI', sans-serif";
+    ctx.fillText("All shadow puzzles solved.", canvas.width / 2, cardY + 148);
+
+    renderNextButton(`Start Level ${state.level + 1}`);
+  }
+
   function render() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     renderGrid();
+
+    if (state.levelComplete) {
+      renderLevelComplete();
+      return;
+    }
+
     renderTargetObject();
     renderOptions();
     renderFeedback();
+
+    if (state.puzzle.solved) {
+      const label =
+        state.puzzleIndex + 1 < PUZZLES_PER_LEVEL ? "Next Puzzle →" : "Finish Level →";
+      renderNextButton(label);
+    }
   }
 
-  function loop(timestamp) {
-    const dt = state.lastTime ? Math.min(0.05, (timestamp - state.lastTime) / 1000) : 0;
-    state.lastTime = timestamp;
-
-    update(dt);
+  function loop() {
     render();
     requestAnimationFrame(loop);
+  }
+
+  function isInsideRect(x, y, rect) {
+    return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
   }
 
   canvas.addEventListener("click", (e) => {
@@ -353,9 +437,12 @@
     const x = (e.clientX - rect.left) * scaleX;
     const y = (e.clientY - rect.top) * scaleY;
 
-    const index = state.puzzle.options.findIndex(
-      (opt) => x >= opt.x && x <= opt.x + opt.width && y >= opt.y && y <= opt.y + opt.height
-    );
+    if ((state.puzzle.solved || state.levelComplete) && isInsideRect(x, y, nextButtonRect)) {
+      advancePuzzle();
+      return;
+    }
+
+    const index = state.puzzle.options.findIndex((opt) => isInsideRect(x, y, opt));
     if (index !== -1) {
       checkAnswer(index);
     }
@@ -365,6 +452,9 @@
     if (state.mode !== GameState.RUNNING) return;
     if (e.key >= "1" && e.key <= "4") {
       checkAnswer(Number(e.key) - 1);
+    } else if ((e.key === "Enter" || e.key === " ") && (state.puzzle.solved || state.levelComplete)) {
+      e.preventDefault();
+      advancePuzzle();
     }
   });
 
