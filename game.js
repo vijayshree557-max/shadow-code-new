@@ -101,6 +101,7 @@
 
   const SHAPE_NAMES = Object.keys(SHAPES);
   const PUZZLES_PER_LEVEL = 5;
+  const LEVEL1_TIME_LIMIT = 35;
   const LEVEL2_ROUNDS = 3;
   const LEVEL2_MAX_ATTEMPTS = 3;
   const LEVEL2_TIME_LIMIT = 30;
@@ -109,6 +110,7 @@
   const LEVEL3_TIME_LIMIT = 25;
   const LEVEL4_ROUNDS = 3;
   const LEVEL4_MAX_ATTEMPTS = 2;
+  const LEVEL4_RECALL_TIME = 20;
   const LEVEL5_ROUNDS = 3;
   const LEVEL5_MAX_ATTEMPTS = 2;
   const STORAGE_KEY = "shadow_code_progress_v1";
@@ -151,6 +153,7 @@
       selectedIndex: -1,
       feedback: null, // { type: "correct" | "wrong", text: string }
       solved: false,
+      timeLeft: LEVEL1_TIME_LIMIT,
     },
     level2: {
       round: 0,
@@ -176,6 +179,7 @@
       round: 0,
       phase: "MEMORIZE", // "MEMORIZE" | "RECALL"
       memorizeTimer: 3.0,
+      recallTimeLeft: LEVEL4_RECALL_TIME,
       attemptsLeft: LEVEL4_MAX_ATTEMPTS,
       tiles: [], // [{ shape, rot, x, y, width, height, revealed, status }]
       targetShape: "rocket",
@@ -255,6 +259,7 @@
     state.puzzle.selectedIndex = -1;
     state.puzzle.feedback = null;
     state.puzzle.solved = false;
+    state.puzzle.timeLeft = LEVEL1_TIME_LIMIT;
     state.puzzle.options = optionShapes.map((shape, index) => ({
       shape,
       x: startX + index * (cardWidth + gap),
@@ -431,6 +436,7 @@
 
     state.level4.phase = "MEMORIZE";
     state.level4.memorizeTimer = memorizeTimes[round] || 1.7;
+    state.level4.recallTimeLeft = LEVEL4_RECALL_TIME;
     state.level4.attemptsLeft = LEVEL4_MAX_ATTEMPTS;
     state.level4.tiles = tiles;
     state.level4.targetShape = targetTile.shape;
@@ -946,7 +952,17 @@
       return;
     }
 
-    if (state.level === 2 && !state.level2.solved) {
+    if (state.level === 1 && !state.puzzle.solved) {
+      state.puzzle.timeLeft = Math.max(0, state.puzzle.timeLeft - dt);
+      if (state.puzzle.timeLeft <= 0) {
+        state.levelFailed = true;
+        state.puzzle.feedback = {
+          type: "wrong",
+          text: "TIME'S UP!",
+        };
+        setStatus("Time ran out! Click Retry Level 1 to try again.");
+      }
+    } else if (state.level === 2 && !state.level2.solved) {
       state.level2.timeLeft = Math.max(0, state.level2.timeLeft - dt);
       if (state.level2.timeLeft <= 0) {
         state.levelFailed = true;
@@ -967,11 +983,23 @@
         };
         setStatus("Time ran out! Click Retry Level 3 to try again.");
       }
-    } else if (state.level === 4 && state.level4.phase === "MEMORIZE") {
-      state.level4.memorizeTimer = Math.max(0, state.level4.memorizeTimer - dt);
-      if (state.level4.memorizeTimer <= 0) {
-        state.level4.phase = "RECALL";
-        setStatus("Shadows hidden! Click the tile where the target shadow was located.");
+    } else if (state.level === 4) {
+      if (state.level4.phase === "MEMORIZE") {
+        state.level4.memorizeTimer = Math.max(0, state.level4.memorizeTimer - dt);
+        if (state.level4.memorizeTimer <= 0) {
+          state.level4.phase = "RECALL";
+          setStatus("Shadows hidden! Click the tile where the target shadow was located.");
+        }
+      } else if (state.level4.phase === "RECALL" && !state.level4.solved) {
+        state.level4.recallTimeLeft = Math.max(0, state.level4.recallTimeLeft - dt);
+        if (state.level4.recallTimeLeft <= 0) {
+          state.levelFailed = true;
+          state.level4.feedback = {
+            type: "wrong",
+            text: "TIME'S UP!",
+          };
+          setStatus("Time ran out! Click Retry Level 4 to try again.");
+        }
       }
     } else if (state.level === 5 && !state.level5.solved) {
       state.level5.animTime += dt;
@@ -1449,8 +1477,9 @@
       ctx.fillStyle = "#00e5ff";
       ctx.fillText(`MEMORIZE: ${state.level4.memorizeTimer.toFixed(1)}s`, canvas.width - 64, 51);
     } else {
-      ctx.fillStyle = "#e5e9f0";
-      ctx.fillText("PHASE: RECALL", canvas.width - 64, 51);
+      const timeSec = Math.ceil(state.level4.recallTimeLeft);
+      ctx.fillStyle = timeSec <= 6 ? "#ff3b5c" : "#00e5ff";
+      ctx.fillText(`TIME: ${timeSec}s`, canvas.width - 64, 51);
     }
 
     // Target Prompt Area
@@ -1746,10 +1775,19 @@
     renderOptions();
     renderFeedback();
 
+    // Level 1 Timer
+    const l1Time = Math.ceil(state.puzzle.timeLeft);
+    ctx.fillStyle = l1Time <= 8 ? "#ff3b5c" : "#00e5ff";
+    ctx.font = "700 15px 'Segoe UI', sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`TIME: ${l1Time}s`, canvas.width - 40, 38);
+
     if (state.puzzle.solved) {
       const label =
         state.puzzleIndex + 1 < PUZZLES_PER_LEVEL ? "Next Puzzle →" : "Finish Level →";
       renderNextButton(label);
+    } else if (state.levelFailed) {
+      renderNextButton("Retry Level 1");
     }
   }
 
