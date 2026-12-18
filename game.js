@@ -1079,6 +1079,7 @@
       setStatus(`Correct combination! +${gained} pts. Click Next to continue.`);
     } else {
       option.status = "wrong";
+      state.levelAttemptsUsed += 1;
       state.level2.attemptsLeft -= 1;
       state.score = Math.max(0, state.score - 30);
       updateHud();
@@ -1119,6 +1120,7 @@
       setStatus(`Sequence decoded! +${gained} pts. Click Next to continue.`);
     } else {
       option.status = "wrong";
+      state.levelAttemptsUsed += 1;
       state.level3.attemptsLeft -= 1;
       state.score = Math.max(0, state.score - 40);
       updateHud();
@@ -1167,6 +1169,7 @@
       setStatus(`Found the hidden shadow! +${gained} pts. Click Next to continue.`);
     } else {
       tile.status = "wrong";
+      state.levelAttemptsUsed += 1;
       state.level4.attemptsLeft -= 1;
       state.score = Math.max(0, state.score - 50);
       updateHud();
@@ -1207,6 +1210,7 @@
       setStatus(`Eclipse decoded! +${gained} pts. Click Next to continue.`);
     } else {
       option.status = "wrong";
+      state.levelAttemptsUsed += 1;
       state.level5.attemptsLeft -= 1;
       state.score = Math.max(0, state.score - 60);
       updateHud();
@@ -1269,6 +1273,7 @@
       setStatus("Correct shadow matched! Click Next (or press Enter) to continue.");
     } else {
       option.status = "wrong";
+      state.levelAttemptsUsed += 1;
       state.score = Math.max(0, state.score - 25);
       state.puzzle.feedback = {
         type: "wrong",
