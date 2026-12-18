@@ -14,6 +14,8 @@
   const statusMessage = document.getElementById("status-message");
   const overlay = document.getElementById("overlay");
 
+  const btnHome = document.getElementById("btn-home");
+  const btnLevels = document.getElementById("btn-levels");
   const btnSound = document.getElementById("btn-sound");
   const btnStats = document.getElementById("btn-stats");
   const btnStatsClose = document.getElementById("btn-stats-close");
@@ -759,6 +761,7 @@
 
   function openLevelSelect() {
     state.mode = GameState.LEVEL_SELECT;
+    if (btnPause) btnPause.textContent = "Pause";
     overlay.classList.add("hidden");
     updateHud();
     setStatus("Select an unlocked level to begin.");
@@ -836,6 +839,7 @@
 
   function backToOverlay() {
     state.mode = GameState.READY;
+    if (btnPause) btnPause.textContent = "Pause";
     overlay.classList.remove("hidden");
     updateHud();
     setStatus("System ready. Press Start to open Level Selection.");
@@ -2258,6 +2262,14 @@
     }
   });
 
+  btnHome.addEventListener("click", () => {
+    SoundFX.click();
+    backToOverlay();
+  });
+  btnLevels.addEventListener("click", () => {
+    SoundFX.click();
+    openLevelSelect();
+  });
   btnSound.addEventListener("click", () => {
     state.soundEnabled = !state.soundEnabled;
     btnSound.textContent = state.soundEnabled ? "Sound: ON" : "Sound: OFF";
