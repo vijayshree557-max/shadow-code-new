@@ -761,6 +761,8 @@
 
   function openLevelSelect() {
     state.mode = GameState.LEVEL_SELECT;
+    state.levelComplete = false;
+    state.levelFailed = false;
     if (btnPause) btnPause.textContent = "Pause";
     overlay.classList.add("hidden");
     updateHud();
@@ -839,6 +841,8 @@
 
   function backToOverlay() {
     state.mode = GameState.READY;
+    state.levelComplete = false;
+    state.levelFailed = false;
     if (btnPause) btnPause.textContent = "Pause";
     overlay.classList.remove("hidden");
     updateHud();
@@ -890,6 +894,8 @@
       } else {
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 3);
+        recordLevelStats(2);
+        if (!state.usedHintThisLevel) unlockAchievement("no_hints");
         saveProgress();
         SoundFX.levelComplete();
         setStatus(`Level 2 Complete! Final Score: ${state.score}. Level 3 unlocked!`);
@@ -908,6 +914,8 @@
       } else {
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 4);
+        recordLevelStats(3);
+        if (!state.usedHintThisLevel) unlockAchievement("no_hints");
         saveProgress();
         SoundFX.levelComplete();
         setStatus(`Level 3 Complete! Final Score: ${state.score}. Level 4 unlocked!`);
@@ -926,6 +934,8 @@
       } else {
         state.levelComplete = true;
         state.unlockedLevel = Math.max(state.unlockedLevel, 5);
+        recordLevelStats(4);
+        if (!state.usedHintThisLevel) unlockAchievement("no_hints");
         saveProgress();
         SoundFX.levelComplete();
         setStatus(`Level 4 Complete! Final Score: ${state.score}. Level 5 unlocked!`);
@@ -943,6 +953,10 @@
         );
       } else {
         state.levelComplete = true;
+        recordLevelStats(5);
+        unlockAchievement("eclipse_victor");
+        if (!state.usedHintThisLevel) unlockAchievement("no_hints");
+        saveProgress();
         SoundFX.levelComplete();
         setStatus(`VICTORY! You mastered all 5 levels of Shadow Code! Final Score: ${state.score}`);
       }
@@ -959,6 +973,9 @@
       );
     } else {
       state.levelComplete = true;
+      recordLevelStats(1);
+      unlockAchievement("first_shadow");
+      if (!state.usedHintThisLevel) unlockAchievement("no_hints");
       if (state.level < LEVELS.length) {
         state.unlockedLevel = Math.max(state.unlockedLevel, state.level + 1);
         saveProgress();
