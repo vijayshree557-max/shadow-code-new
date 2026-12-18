@@ -1292,13 +1292,14 @@
     state.anim.time += dt;
     state.anim.transition = Math.min(1, state.anim.transition + dt * 4);
     state.anim.shake = Math.max(0, state.anim.shake - dt);
-    state.anim.bursts = state.anim.bursts
-      .map((b) => ({
-        ...b,
-        radius: b.radius + dt * 190,
-        alpha: b.alpha - dt * 1.6,
-      }))
-      .filter((b) => b.alpha > 0);
+    if (state.anim.bursts.length > 0) {
+      for (let i = state.anim.bursts.length - 1; i >= 0; i -= 1) {
+        const b = state.anim.bursts[i];
+        b.radius += dt * 190;
+        b.alpha -= dt * 1.6;
+        if (b.alpha <= 0) state.anim.bursts.splice(i, 1);
+      }
+    }
 
     if (state.mode !== GameState.RUNNING || state.levelComplete || state.levelFailed) {
       return;
@@ -1367,23 +1368,30 @@
     }
   }
 
-  function renderGrid() {
-    ctx.strokeStyle = "rgba(35, 43, 62, 0.45)";
-    ctx.lineWidth = 1;
+  const gridCanvas = document.createElement("canvas");
+  gridCanvas.width = canvas.width;
+  gridCanvas.height = canvas.height;
+  (() => {
+    const gCtx = gridCanvas.getContext("2d");
+    gCtx.strokeStyle = "rgba(35, 43, 62, 0.45)";
+    gCtx.lineWidth = 1;
     const step = 40;
+    for (let x = 0; x <= gridCanvas.width; x += step) {
+      gCtx.beginPath();
+      gCtx.moveTo(x, 0);
+      gCtx.lineTo(x, gridCanvas.height);
+      gCtx.stroke();
+    }
+    for (let y = 0; y <= gridCanvas.height; y += step) {
+      gCtx.beginPath();
+      gCtx.moveTo(0, y);
+      gCtx.lineTo(gridCanvas.width, y);
+      gCtx.stroke();
+    }
+  })();
 
-    for (let x = 0; x <= canvas.width; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, canvas.height);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= canvas.height; y += step) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(canvas.width, y);
-      ctx.stroke();
-    }
+  function renderGrid() {
+    ctx.drawImage(gridCanvas, 0, 0);
   }
 
   function renderLevelSelect() {
